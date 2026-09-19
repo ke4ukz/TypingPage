@@ -101,11 +101,28 @@ const CONFIG = {
      PAGE — the sheet of paper / the screen.
   -------------------------------------------------------------------------- */
   page: {
+    // "aspect" keeps the page at the shape below, as large as fits inside
+    //          both maxima — a sheet of paper stays a sheet of paper, and
+    //          the display letterboxes around it.
+    // "fill"   ignores the shape and takes the whole display, less the
+    //          margins maxHeight/maxWidth leave. For displays no page
+    //          shape suits: video walls, door cards, tall thin columns.
+    fit: "aspect",
+
     aspect: 8.5 / 11,        // width / height (US Letter). May also be
                              // { landscape: n, portrait: n } to change shape
                              // with the orientation of the display.
     maxHeight: 92,           // at most 92% of the viewport's height
     maxWidth: 94,            // ...and at most 94% of its width
+    // What every proportional number below is a percentage OF:
+    //   "height" | "width" | "min" (the shorter side) | "auto"
+    // "auto" gives "height" when fit is "aspect" (how you would describe a
+    // page) and "min" when fit is "fill" (the short side is what limits
+    // legibility on a lopsided display). On a 9:48 column, sizing off the
+    // height would give 173px type four characters wide; off the short
+    // side it gives type you can set a paragraph in.
+    scaleFrom: "auto",
+
     padding: [7.6, 6.5],     // margins of the printed area
     background:
       "linear-gradient(178deg, #fbf7ec 0%, #f6f0e1 60%, #efe7d5 100%)",

@@ -295,6 +295,38 @@ const PRESETS = [
       },
       cursor: { show: true, style: "underline", color: "#f0f0f0", underlineHeight: 0.25, opacity: 1, blinkPeriod: 900 }
     }
+  },
+
+  /* ------------------------------------------------------------- fill screen */
+  {
+    id: "fill",
+    label: "Fill Screen",
+    note: "Ignores aspect entirely and takes the whole display, less its margins. For shapes no page suits.",
+    patch: {
+      transition: "fade",
+      scene: { background: "#0b0d10" },
+      page: {
+        fit: "fill",           // <- the whole display, not a page shape
+        maxHeight: 94,         // ...less a 3% margin top and bottom
+        maxWidth: 90,          // ...and 5% left and right
+        scaleFrom: "auto",     // -> "min": the short side, so a lopsided
+                               //    display still gets a readable measure
+        padding: [4, 5],
+        background: "#14181d",
+        radius: 0.6,
+        shadow: "none"
+      },
+      text: {
+        color: "#dbe4ee",
+        fontFamily: 'ui-monospace, Menlo, Consolas, "Courier New", monospace',
+        fontSize: 3.2,
+        lineHeight: 1.6,
+        letterSpacing: "0.01em",
+        paragraphSpacing: 3.2,
+        paragraphIndent: "0"
+      },
+      cursor: { show: true, style: "bar", color: "#6ea8ff", barWidth: 0.3, opacity: 1 }
+    }
   }
 ];
 
@@ -308,8 +340,10 @@ PRESETS.splice(1, 0, {
   patch: TypingPage.merge(PRESETS[0].patch, { transition: "fade" })
 });
 
-/* Resolve each patch against BASE once, so the demo (and the Config panel)
-   always work with a complete, copy-pasteable config object. */
+/* Resolve each patch against the engine defaults and then BASE, once, so every
+   preset.config is a COMPLETE config — the same object start() would build.
+   That is what the Config panel offers for copy-paste, so it has to carry the
+   keys a preset never mentions, not just the ones it overrides. */
 for (const preset of PRESETS) {
-  preset.config = TypingPage.merge(BASE, preset.patch);
+  preset.config = TypingPage.merge(TypingPage.merge(TypingPage.DEFAULTS, BASE), preset.patch);
 }

@@ -48,14 +48,31 @@ const TypingPage = (function () {
     // Whatever sits behind the page. Any CSS `background` shorthand.
     scene: { background: "#1b1b1b" },
 
-    // The page is drawn as the largest box of `aspect` that fits inside BOTH
-    // maxHeight and maxWidth, so it is never clipped in any orientation.
     page: {
-      aspect: 8.5 / 11,      // width / height. May also be
-                             // { landscape: n, portrait: n } to change shape
-                             // with the display's orientation.
+      // "aspect" — keep the page at `aspect`, as large as fits inside both
+      //            maxHeight and maxWidth. A sheet of paper stays a sheet of
+      //            paper, letterboxed by whatever the display's shape is.
+      // "fill"   — ignore `aspect` and take the whole viewport in, less the
+      //            margins maxHeight/maxWidth describe. For displays no page
+      //            shape suits: video walls, door cards, tall thin columns.
+      fit: "aspect",
+
+      aspect: 8.5 / 11,      // width / height, when fit is "aspect". May also
+                             // be { landscape: n, portrait: n } to change
+                             // shape with the display's orientation.
+
       maxHeight: 92,         // percent of viewport height
       maxWidth: 94,          // percent of viewport width
+
+      // What the proportional units below are a percentage OF — see "units".
+      //   "height" | "width" | "min" (the shorter side) | "auto"
+      // "auto" means "height" when fit is "aspect", because that is how you
+      // would describe a page; and "min" when fit is "fill", because the
+      // short side is what limits legibility on a lopsided display. Sizing a
+      // 9:48 column off its height would give you 98px type ten characters
+      // wide; off its width, type you can actually set a paragraph in.
+      scaleFrom: "auto",
+
       padding: 6,            // see "units" below
       background: "#ffffff",
       radius: "0",
@@ -245,11 +262,20 @@ const TypingPage = (function () {
     set("--tp-max-h", unit(maxH, "var(--tp-vh)"));
     set("--tp-max-w", unit(cfg.page.maxWidth, "var(--tp-vw)"));
 
+    const fill = cfg.page.fit === "fill";
+
+    let scaleFrom = cfg.page.scaleFrom;
+    if (!scaleFrom || scaleFrom === "auto") scaleFrom = fill ? "min" : "height";
+
     const sizeRules = aspect => {
-      const w = `min(calc(var(--tp-max-h) * ${aspect}), var(--tp-max-w))`;
-      return `--tp-page-w:${w};` +
-             `--tp-page-h:calc(${w} / ${aspect});` +
-             `--tp-u:calc(${w} / ${aspect} / 100);`;
+      const w = fill ? "var(--tp-max-w)"
+                     : `min(calc(var(--tp-max-h) * ${aspect}), var(--tp-max-w))`;
+      const h = fill ? "var(--tp-max-h)"
+                     : `calc(min(calc(var(--tp-max-h) * ${aspect}), var(--tp-max-w)) / ${aspect})`;
+      const basis = scaleFrom === "width" ? w
+                  : scaleFrom === "min"   ? `min(${w}, ${h})`
+                  : h;
+      return `--tp-page-w:${w};--tp-page-h:${h};--tp-u:calc(${basis} / 100);`;
     };
 
     const asp = cfg.page.aspect;
@@ -259,7 +285,8 @@ const TypingPage = (function () {
     sizeStyle = document.createElement("style");
     sizeStyle.textContent =
       `:root{${sizeRules(wide)}}` +
-      (tall !== wide ? `@media (orientation:portrait){:root{${sizeRules(tall)}}}` : "");
+      (!fill && tall !== wide
+        ? `@media (orientation:portrait){:root{${sizeRules(tall)}}}` : "");
     document.head.appendChild(sizeStyle);
 
     set("--tp-page-pad", onPage(cfg.page.padding));

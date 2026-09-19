@@ -28,8 +28,9 @@ network requests, so `file://` works and a kiosk browser needs nothing special.
 
 The toolbar fades out after ~2.6s of no input and returns on any mouse move.
 
-- `1`–`6` — presets (`1` and `2` are the same paper look, ejecting and fading,
-  so the two transitions can be compared with one keypress)
+- `1`–`7` — presets (`1` and `2` are the same paper look, ejecting and fading,
+  so the two transitions can be compared with one keypress; `7` fills the
+  display instead of holding a page shape)
 - `S` — demo speed vs. real speed
 - `R` — restart the current page
 - `C` — show/hide the config panel (`Esc` closes)
@@ -65,8 +66,9 @@ to normal for the last lines — about 20s per page instead of 68s. Set
 - `reload` — how (and whether) an unattended display refreshes itself to pick
   up published changes. Inert on `file://`. See "Keeping a sign up to date".
 - `scene.background` — anything behind the page; any CSS `background`.
-- `page` — `aspect`, `maxHeight`, `maxWidth`, `padding`, `background`,
-  `radius`, `shadow`, and an optional `frame`.
+- `page` — `fit`, `aspect`, `maxHeight`, `maxWidth`, `scaleFrom`, `padding`,
+  `background`, `radius`, `shadow`, and an optional `frame`. See "Displays no
+  page shape suits".
 - `page.frame` — `{ html, css }` injected behind the text, for window chrome,
   status lines, letterheads or CRT vignettes. CSS may target `.tp-sheet`,
   `.tp-doc` and `.tp-frame`. See the Windows 3.1 and DOS presets.
@@ -112,6 +114,48 @@ phone  390x844         367 x 474     8.8px   57 col x 26 row
 Strings are passed through untouched, so `"2px"`, `"3ch"` and `"1.15em"` still
 work where they read better. Any CSS — including `page.frame.css` — can use
 `calc()` against `var(--tp-u)`, which is 1% of the page's height.
+
+## Displays no page shape suits
+
+`page.fit` decides whether the display is fitted to the page or the page to the
+display:
+
+- **`"aspect"`** (default) — the page keeps `page.aspect`, drawn as large as
+  fits inside both maxima. A sheet of paper stays a sheet of paper and the
+  display letterboxes around it. Right for anything near a page's proportions.
+- **`"fill"`** — `aspect` is ignored and the page takes the whole display, less
+  the margins `maxHeight`/`maxWidth` describe. Right for video walls, door
+  cards and tall thin columns, where no page shape is flattering.
+
+The example that forced this: a 9:48 column, three 16:9 panels stacked in
+portrait. Under `"aspect"` a letter sheet uses 94% of the width but **23% of
+the height** — marooned in 4446px of empty column.
+
+`page.scaleFrom` is the companion knob, and skipping it is the trap. It sets
+what the proportional numbers are a percentage *of* — `"height"`, `"width"`,
+`"min"` (the shorter side), or `"auto"`. Filling the column is only half the
+job; sizing its type off the page **height** gives 173px type four characters
+wide. Off the short side it gives a readable measure:
+
+```
+                        page          fills      type    layout
+fit:"aspect"          1015 x 1314    94% x 23%    24px   57 col x  26 row
+fit:"fill", auto       972 x 5414    90% x 94%    31px   46 col x 107 row
+fit:"fill", height     972 x 5414    90% x 94%   173px    4 col x  17 row
+```
+
+`"auto"` picks `"height"` for `fit: "aspect"` — that is how you would describe
+a page — and `"min"` for `fit: "fill"`, because the short side is what limits
+legibility on a lopsided display.
+
+**Budget the copy for the shape.** That 46 x 107 column holds roughly four
+times what a letter sheet does, so text tuned for paper fills about a quarter
+of it and then sits waiting. Either lengthen the documents or raise
+`text.fontSize` — and remember a fuller page is a longer page: ~3800 characters
+is about 3.7 minutes at the default cadence.
+
+The demo's **Fill Screen** preset (key 7) uses `fit: "fill"`, so resizing the
+window shows the behaviour at any proportion.
 
 ## Orientation
 
