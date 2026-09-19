@@ -71,6 +71,10 @@ const BASE = {
     gapAfterEject: 180,
     feedDuration: 950,
     feedEasing: "cubic-bezier(.18,.75,.30,1)",
+    fadeOutDuration: 900,
+    fadeInDuration: 700,
+    fadeEasing: "cubic-bezier(.4,0,.5,1)",
+    gapAfterFade: 220,
     clearPause: 700
   }
 };
@@ -293,6 +297,16 @@ const PRESETS = [
     }
   }
 ];
+
+/* The typewriter look again, handing over by fade instead of by eject. Sits
+   next to its twin so the two can be compared with one keypress — it is the
+   only preset that exists to demonstrate a parameter rather than a look. */
+PRESETS.splice(1, 0, {
+  id: "paper-fade",
+  label: "Paper Fade",
+  note: "The same sheet, fading away and back instead of being pulled from the platen.",
+  patch: TypingPage.merge(PRESETS[0].patch, { transition: "fade" })
+});
 
 /* Resolve each patch against BASE once, so the demo (and the Config panel)
    always work with a complete, copy-pasteable config object. */

@@ -12,8 +12,15 @@ const CONFIG = {
 
   /* --------------------------------------------------------------------------
      TRANSITION between finished documents
-       "eject" — the page rolls up and out of frame, a fresh one feeds in below
-       "clear" — the text simply disappears in place (screens, editors)
+
+       "eject" — the page rolls up and out of frame as though pulled from
+                 the platen, and a fresh one feeds in from below
+       "fade"  — page and text fade away together, the next one fades up
+       "clear" — the text simply disappears in place, the page never moves
+
+     "eject" and "fade" are the two ways a paper-style look can hand over;
+     screen-style looks (terminals, editors) generally want "clear".
+     Durations for each live in TIMING near the bottom of this file.
   -------------------------------------------------------------------------- */
   transition: "eject",
 
@@ -217,6 +224,11 @@ const CONFIG = {
     gapAfterEject: 180,       // empty platen between pages
     feedDuration: 950,        // "eject": fresh page rolls in from below
     feedEasing: "cubic-bezier(.18,.75,.30,1)",
+    fadeOutDuration: 900,     // "fade": page and text fade away together
+    fadeInDuration: 700,      // "fade": the next page fades up
+    fadeEasing: "cubic-bezier(.4,0,.5,1)",
+    gapAfterFade: 220,        // "fade": empty beat between pages
+
     clearPause: 700           // "clear": blank interval before the next block
   },
 

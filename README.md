@@ -28,7 +28,8 @@ network requests, so `file://` works and a kiosk browser needs nothing special.
 
 The toolbar fades out after ~2.6s of no input and returns on any mouse move.
 
-- `1`–`5` — presets
+- `1`–`6` — presets (`1` and `2` are the same paper look, ejecting and fading,
+  so the two transitions can be compared with one keypress)
 - `S` — demo speed vs. real speed
 - `R` — restart the current page
 - `C` — show/hide the config panel (`Esc` closes)
@@ -55,8 +56,12 @@ to normal for the last lines — about 20s per page instead of 68s. Set
 
 `config.js` is commented in full and is the reference. In brief:
 
-- `transition` — `"eject"` (page rolls up and out, a fresh one feeds in from
-  below) or `"clear"` (text disappears in place).
+- `transition` — how a finished page hands over to the next: `"eject"` (rolls
+  up and out as though pulled from the platen, a fresh one feeds in from
+  below), `"fade"` (page and text fade away together, the next fades up), or
+  `"clear"` (text disappears in place, the page never moves). The paper look
+  can use either `eject` or `fade`; screen looks generally want `clear`.
+  Durations for all three live in `timing`.
 - `reload` — how (and whether) an unattended display refreshes itself to pick
   up published changes. Inert on `file://`. See "Keeping a sign up to date".
 - `scene.background` — anything behind the page; any CSS `background`.

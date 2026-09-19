@@ -17,8 +17,10 @@ const TypingPage = (function () {
 
   const DEFAULTS = {
 
-    // "eject" — the finished page rolls up and out, a fresh one feeds in below.
-    // "clear" — the finished text simply disappears in place.
+    // How a finished page gives way to the next one.
+    //   "eject" — rolls up and out of frame, a fresh one feeds in from below
+    //   "fade"  — page and text fade out together, the next one fades in
+    //   "clear" — the text simply disappears in place (screens, editors)
     transition: "eject",
 
     // Unattended displays never reload, so a hosted page keeps serving the copy
@@ -126,6 +128,10 @@ const TypingPage = (function () {
       gapAfterEject: 180,      // empty platen between pages
       feedDuration: 950,
       feedEasing: "cubic-bezier(.18,.75,.30,1)",
+      fadeOutDuration: 900,    // "fade": page and text fade away together
+      fadeInDuration: 700,     // "fade": the next page fades up
+      fadeEasing: "cubic-bezier(.4,0,.5,1)",
+      gapAfterFade: 220,       // empty beat between faded pages
       clearPause: 700          // blank interval when transition is "clear"
     },
 
@@ -461,13 +467,13 @@ const TypingPage = (function () {
     const wait = ms => new Promise(r => setTimeout(r, Math.max(0, ms))).then(alive);
     const nextFrame = () => new Promise(r => requestAnimationFrame(() => r())).then(alive);
 
-    function snapTo(transform) {
+    function snapTo(prop, value) {
       sheet.style.transition = "none";
-      sheet.style.transform = transform;
+      sheet.style[prop] = value;
       void sheet.offsetHeight;              // force the snap to land this frame
     }
 
-    function animateTo(transform, duration, easing) {
+    function animateTo(prop, value, duration, easing) {
       return new Promise(resolve => {
         let settled = false;
         const finish = () => {
@@ -477,11 +483,11 @@ const TypingPage = (function () {
           clearTimeout(guard);
           resolve();
         };
-        const onEnd = e => { if (e.propertyName === "transform") finish(); };
+        const onEnd = e => { if (e.propertyName === prop) finish(); };
         sheet.addEventListener("transitionend", onEnd);
         const guard = setTimeout(finish, duration + 400);   // survives a background tab
-        sheet.style.transition = `transform ${duration}ms ${easing}`;
-        requestAnimationFrame(() => { sheet.style.transform = transform; });
+        sheet.style.transition = `${prop} ${duration}ms ${easing}`;
+        requestAnimationFrame(() => { sheet.style[prop] = value; });
       }).then(alive);
     }
 
@@ -573,36 +579,60 @@ const TypingPage = (function () {
       placeCursor(total);
     }
 
+    /* --- how one page gives way to the next ---
+
+       enter() reveals a freshly built (still blank) page; exit() takes the
+       finished one away. Both are no-ops for "clear", where the text simply
+       stops being visible and the page itself never moves. */
+
+    const MODE = cfg.transition;
+    const TM = cfg.timing;
+
+    async function enter() {
+      if (MODE === "eject") {
+        snapTo("transform", OFF_BOTTOM);
+        await nextFrame();
+        await animateTo("transform", HOME, TM.feedDuration, TM.feedEasing);
+      } else if (MODE === "fade") {
+        snapTo("opacity", "0");
+        await nextFrame();
+        await animateTo("opacity", "1", TM.fadeInDuration, TM.fadeEasing);
+      }
+    }
+
+    async function exit() {
+      if (MODE === "eject") {
+        await animateTo("transform", OFF_TOP, TM.ejectDuration, TM.ejectEasing);
+        await wait(TM.gapAfterEject);
+      } else if (MODE === "fade") {
+        await animateTo("opacity", "0", TM.fadeOutDuration, TM.fadeEasing);
+        await wait(TM.gapAfterFade);
+      } else {
+        clearDocument();
+        await wait(TM.clearPause);
+      }
+    }
+
     async function loop() {
       const docs = cfg.documents;
       if (!docs || !docs.length) return;
-      const ejects = cfg.transition === "eject";
       let sinceReload = Date.now();
       let probeAgainAt = 0;
       let index = 0;
 
-      if (ejects) snapTo(OFF_BOTTOM);
-      await wait(cfg.timing.startDelay);
+      // Start the first page off-stage, so it arrives the same way every
+      // later page does instead of flashing into view fully formed.
+      if (MODE === "eject") snapTo("transform", OFF_BOTTOM);
+      else if (MODE === "fade") snapTo("opacity", "0");
+      await wait(TM.startDelay);
 
       for (;;) {
         buildDocument(toParagraphs(docs[index % docs.length]));
 
-        if (ejects) {
-          snapTo(OFF_BOTTOM);
-          await nextFrame();
-          await animateTo(HOME, cfg.timing.feedDuration, cfg.timing.feedEasing);
-        }
-
+        await enter();
         await typeDocument();
-        await wait(cfg.timing.holdAfterComplete);
-
-        if (ejects) {
-          await animateTo(OFF_TOP, cfg.timing.ejectDuration, cfg.timing.ejectEasing);
-          await wait(cfg.timing.gapAfterEject);
-        } else {
-          clearDocument();
-          await wait(cfg.timing.clearPause);
-        }
+        await wait(TM.holdAfterComplete);
+        await exit();
 
         // Page boundary: the only safe moment to pick up new content.
         if (reloadAfter && Date.now() - sinceReload >= reloadAfter && Date.now() >= probeAgainAt) {

@@ -41,7 +41,7 @@ body { background: var(--tp-scene-bg, #1b1b1b); }
   border-radius: var(--tp-page-radius);
   box-shadow: var(--tp-page-shadow);
   overflow: hidden;
-  will-change: transform;
+  will-change: transform, opacity;
   transform: translateY(0);
 }
 
