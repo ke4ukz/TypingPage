@@ -275,3 +275,11 @@ about someone else's web server:
 Set `probe: false` for the old unconditional behaviour, and `afterHours: 0` to
 turn the whole thing off — worth doing if your signage player has its own
 scheduled refresh, which is the better place for it when you have one.
+
+## License
+
+Copyright (C) 2026 Jonathan Dean
+
+This project is licensed under the GNU Affero General Public License v3.0 — see
+[LICENSE](LICENSE). If you run a modified version on a server that others use
+over a network, you must make your modified source available to them.
