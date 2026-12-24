@@ -23,8 +23,10 @@ away. The colors are the background's centre and edge, the page's top and
 bottom, and the text. Text-size and cursor controls restart the page. The panel shows the
 measured characters and words per minute and how long the last page took.
 
-**Download typingpage-config.js** saves only what differs from `config.js`.
-Put that file on a USB drive and plug it into the player. Your settings are
+**Settings: typingpage-config.js** saves only the settings that differ from
+`config.js`. **Text: typingpage.txt** saves the text under **Your text**.
+They're separate files, so put both in the top folder of a USB drive and plug
+it into the player. Your settings are
 kept in the browser between visits, and **Reset all** goes back to
 `config.js`. `H` hides the panel and `R` restarts the page.
 

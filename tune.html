@@ -99,6 +99,10 @@
   }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 10px; }
 
+  .usb-note { flex-basis: 100%; margin: 0 2px 2px; font-size: 11.5px; color: rgba(255,255,255,.55); }
+  .usb-note b { color: rgba(255,255,255,.8); font-weight: 600; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.primary:disabled:hover { background: #f2f2f4; }
   footer {
     display: flex; flex-wrap: wrap; gap: 6px;
     padding: 10px 12px 12px;
@@ -202,8 +206,10 @@
   <div id="controls"></div>
 
   <footer>
-    <button class="primary" id="download" title="Save the changes as typingpage-config.js, ready for a USB drive">Download typingpage-config.js</button>
-    <button id="copy" title="Copy the changes as typingpage-config.js text">Copy</button>
+    <div class="usb-note">For the USB drive: settings and text are <b>two separate files</b>. Put both in the drive's top folder.</div>
+    <button class="primary" id="download" title="The settings you changed, as typingpage-config.js. Does not include the text.">Settings: typingpage-config.js</button>
+    <button class="primary" id="downloadText" title="The text under Your text, as typingpage.txt">Text: typingpage.txt</button>
+    <button id="copy" title="Copy the settings file's contents">Copy settings</button>
     <button id="reset" title="Back to the values in config.js">Reset all</button>
   </footer>
 </aside>
@@ -850,6 +856,7 @@
     const changes = diff(now, pick(BASE)) || {};
     return "// typingpage-config.js — made with the Typing Page tuner.\n" +
            "// Put this file in the top folder of a USB drive and plug it into the player.\n" +
+           "// It holds settings only: the text goes in its own file, typingpage.txt.\n" +
            "const CONFIG = " + JSON.stringify(changes, null, 2) + ";\n";
   }
 
@@ -861,13 +868,33 @@
     toast.timer = setTimeout(() => t.classList.remove("on"), 1800);
   }
 
-  document.getElementById("download").onclick = () => {
-    const blob = new Blob([exportText()], { type: "text/javascript" });
+  function download(name, text, type) {
+    const blob = new Blob([text], { type: type });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "typingpage-config.js";
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  document.getElementById("download").onclick = () =>
+    download("typingpage-config.js", exportText(), "text/javascript");
+
+  // The text as it stands in the box (what will be typed after "Type this"),
+  // with Windows line endings so it also reads properly in old Notepad.
+  const textToSave = () => {
+    const t = document.getElementById("text").value;
+    return TypingPageUsb.parse(t).length ? t.replace(/\r\n?/g, "\n").replace(/\n/g, "\r\n") : null;
+  };
+  function refreshTextButton() {
+    const b = document.getElementById("downloadText");
+    const ok = !!textToSave();
+    b.disabled = !ok;
+    b.title = ok ? "The text under Your text, as typingpage.txt"
+                 : "Paste or open your own text under Your text first";
+  }
+  document.getElementById("downloadText").onclick = () => {
+    const t = textToSave();
+    if (t) download("typingpage.txt", t, "text/plain;charset=utf-8");
   };
   document.getElementById("copy").onclick = () => {
     navigator.clipboard.writeText(exportText()).then(() => toast("Copied"), () => toast("Copy failed"));
@@ -902,6 +929,8 @@
 
   const textArea = document.getElementById("text");
   textArea.value = customText || "";
+  textArea.addEventListener("input", refreshTextButton);
+  refreshTextButton();
   document.getElementById("useText").onclick = () => {
     const t = textArea.value;
     if (!TypingPageUsb.parse(t).length) { toast("Nothing to type"); return; }
@@ -912,6 +941,7 @@
   document.getElementById("sampleText").onclick = () => {
     customText = null;
     textArea.value = "";
+    refreshTextButton();
     save();
     restart();
   };
@@ -928,6 +958,7 @@
       else if (b[0] === 0xFE && b[1] === 0xFF) t = new TextDecoder("utf-16be").decode(b.subarray(2));
       else { try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch (e) { t = new TextDecoder("windows-1252").decode(b); } }
       textArea.value = t;
+      refreshTextButton();
       document.getElementById("useText").click();
     });
     fileInput.value = "";
