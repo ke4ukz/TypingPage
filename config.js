@@ -288,19 +288,19 @@ const CONFIG = {
   },
 
   /* --------------------------------------------------------------------------
-     SPEED CURVE — dynamic pacing across a page, for demos.
+     SPEED CURVE — dynamic pacing across a page. OFF for the sign.
      Maps progress through the document (0 = first character, 1 = last) to a
      multiplier on every delay above. Below 1 is faster. Stops are interpolated
      with a smoothstep, so the speed ramps rather than snaps.
 
-     Default profile: normal cadence for the opening lines, a hard acceleration
-     through the body of the page, easing back to normal for the closing lines.
-     ~20s per page instead of ~68s.
-
-     FOR SIGNAGE: set enabled to false for uniform, lifelike typing.
+     Off, every character comes at the TYPING cadence: uniform, lifelike
+     typing. On, the profile below types the opening lines at normal speed,
+     accelerates hard through the body of the page, and eases back for the
+     closing lines: ~20s per page instead of ~68s. That exists so a demo gets
+     to the page transition quickly; demo.html switches it on by itself.
   -------------------------------------------------------------------------- */
   speedCurve: {
-    enabled: true,
+    enabled: false,
     stops: [
       [0.00, 1.00],   // open at normal speed
       [0.08, 1.00],   // ...hold it for the first couple of lines
