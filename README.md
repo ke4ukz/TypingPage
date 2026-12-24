@@ -4,15 +4,28 @@ A looping typewriter/terminal animation for digital signage. Text appears one
 character at a time at a human-feeling pace, then the page is transported out
 and the next one begins.
 
-## Two entry points
+## Entry points
 
 | File | Purpose | Loads |
 | --- | --- | --- |
-| `index.html` | **What ships to the sign.** No UI, no controls, no presets. | `typing-page.css`, `typing-page.js`, `config.js` |
+| `index.html` | **What ships to the sign.** No UI, no controls, no presets. | `typing-page.css`, `typing-page.js`, `config.js`, and the player modules (`app.js`, `usb.js`, `log.js`, `notice.js`, `network-info.js`), which do nothing in a browser |
 | `demo.html` | Exploration: preset picker, speed toggle, live config viewer. | the above, plus `presets.js` and its own inline chrome |
+| `tune.html` | A tuner for the typing feel: live controls for cadence, bursts, pauses, the speed curve and page timing, and your own text. | the above, plus `usb.js` (for its text parser) |
 
-Both drive the same engine, so what you see in the demo is exactly what the
-sign plays.
+All of them drive the same engine, so what you see in the demo or the tuner
+is exactly what the sign plays.
+
+### Tuning for a customer
+
+Open `tune.html`, paste the customer's text under **Your text**, and adjust.
+Typing, pacing and timing controls change the running page on the next
+keystroke. Text-size and cursor controls restart the page. The panel shows the
+measured characters and words per minute and how long the last page took.
+
+**Download typingpage-config.js** saves only what differs from `config.js`.
+Put that file on a USB drive and plug it into the player. Your settings are
+kept in the browser between visits, and **Reset all** goes back to
+`config.js`. `H` hides the panel and `R` restarts the page.
 
 ### Workflow
 
@@ -80,6 +93,12 @@ to normal for the last lines — about 20s per page instead of 68s. Set
 - `typing`, `speedCurve`, `timing` — pacing and transport, described above.
 - `documents` — an array of documents typed in sequence and looped; each is an
   array of paragraph strings, or one string with blank lines between paragraphs.
+- `paginate` — continue an over-long document onto further pages rather than
+  clipping it.
+- `usb` — where a BrightSign player looks for text and settings on a USB
+  drive. See "BrightSign players".
+- `log` — the player's log file on the SD card.
+- `network` — the on-screen network address on a BrightSign player.
 
 Anything omitted from `config.js` falls back to `TypingPage.DEFAULTS` in
 `typing-page.js`.
@@ -180,6 +199,115 @@ paper one, because their type is proportionally larger to begin with.
 drops its label and separators under 760px, turns the config panel into a
 bottom sheet under 460px, enlarges hit targets on touch, and waits 5s rather
 than 2.6s before auto-hiding when there is no pointer to move.
+
+## BrightSign players
+
+Tested on an XT1144 running BrightSign OS 9.1, which has Chromium 120 and Node.js 18.
+
+1. Run `./publish.sh`. It rebuilds `Publish/` from the repo root and from
+   `brightsign/`. Don't edit anything inside `Publish/`, because the script
+   overwrites it.
+2. Copy the contents of `Publish/` to the root of the SD card, insert the card
+   and reset the player.
+
+`brightsign/autorun.brs` creates a full-screen `roHtmlWidget` with Node.js
+enabled and loads `index.html`. Its settings are at the top of the file:
+
+- **`ContentTransform()`** turns the content for portrait: `rot90` or
+  `rot270`.
+- **`PageUrl()`** chooses the page. Point it at `test.html` for a diagnostic
+  page showing the video mode, the viewport size, the frame rate and what is
+  mounted under `/storage`.
+- **`InspectorEnabled()`** turns on Chrome remote debugging on port 2999. It
+  reboots the player once to set the registry key it needs. Turn it off for
+  production.
+- **`DwsSettings()`** controls the Diagnostic Web Server, the player's own
+  status page at `http://<player-ip>/` (user name `admin`):
+  - `invalid`, the default, leaves the DWS as it is.
+  - `{ port: 0 }` turns it off.
+  - `{ port: "default", open: "password" }` turns it on with that password.
+
+  The player stores these settings itself. They are applied only when they
+  differ from what the script last applied, and the player may reboot once
+  to take them up.
+
+### USB drive: text and settings
+
+Two files are looked for in the top folder of a USB drive (FAT32 or exFAT):
+
+| File | What it does |
+| --- | --- |
+| `typingpage.txt` | The text to type. Takes over at the next page boundary. Example in `brightsign/typingpage.txt`. |
+| `typingpage-config.js` | Settings: a copy of `config.js`, or only the parts to change. It's laid over the SD card's `config.js`, and the page restarts with it at once. |
+
+- **Both are copied to the SD card,** saved in a way that a power cut can't
+  leave half-written. The drive can come out straight away, and the change
+  survives restarts.
+- **To go back,** delete the copy from the SD card.
+- **Text format:** each line is a paragraph, and blank lines are ignored. A
+  line of `---` starts a new document. UTF-8, UTF-16 and ANSI all work.
+- **The settings file** can be `const CONFIG = { ... };`, which is what the
+  demo's Copy button gives, or a bare `{ ... }` object.
+
+Every step shows a notice, for whoever is working at the sign:
+- **drive connected.** If neither file is found, the notice also lists what is
+  on the drive.
+- **text or settings loaded, already in use, or rejected.** A settings file
+  with a mistake is rejected and the error is shown.
+- **drive removed.**
+
+With no one touching the player there are no messages.
+
+### Log file
+
+`/storage/sd/typingpage.log` records every notice, startup details and any
+script error. Routine lines are written every `log.flushSeconds`; warnings and
+errors are written at once. Past `log.maxKB` the file is renamed to
+`typingpage.log.1` and a new one is started.
+
+### Network address on screen
+
+Whenever the player's address changes, the new address is shown for
+`network.seconds`. A change means a cable plugged in or pulled, or DHCP
+handing out an address. Nothing is shown while no cable is connected, so a
+standalone sign stays clean.
+
+A laptop cabled straight to the player usually runs no DHCP server, so the
+player has no IPv4 address. If a port has a link but no address, the notice
+shows its IPv6 link-local address and `.local` name instead. A tech can reach
+the player at `http://<name>.local/`, or at `http://[fe80::…%en0]/` on a Mac,
+where `en0` is the laptop's own port.
+
+A thin bar along the bottom of each notice drains to show how long it has
+left on screen.
+
+### Network settings
+
+`network.ethernet` in `config.js` sets the Ethernet port's addressing. It uses
+BrightSign's `@brightsign/networkconfiguration` module.
+
+- **`null`** (the default) leaves the player's own settings alone.
+- **`{ mode: "dhcp" }`** turns DHCP on. This is the factory default.
+- **`{ mode: "static", address, netmask, gateway, dns }`** sets a fixed
+  address. `gateway` and `dns` are optional, which is enough for a fixed
+  address a tech's laptop can always reach.
+
+`network.hostName` sets the player's host name, which is also its `.local`
+name. The factory name is `brightsign-` plus the serial number. `null` leaves
+it alone; otherwise use letters, digits and hyphens.
+
+The player stores these settings itself, across reboots. They are applied only
+when they differ from what it already has, and a notice confirms each change.
+Removing the setting later does **not** put the player back on DHCP: set
+`mode: "dhcp"` for that. Invalid values are reported on screen and not applied.
+
+### Long text
+
+When `paginate` is on (the default), a document that doesn't fit on the page
+continues onto further pages. The break falls between words, and a paragraph
+carried over isn't indented again. Because the whole page is laid out before
+any typing starts, the split is measured exactly at whatever size the display
+is.
 
 ## Deployment (GitHub Pages)
 

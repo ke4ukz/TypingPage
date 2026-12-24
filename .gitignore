@@ -1,1 +1,4 @@
 .DS_Store
+/Publish/
+# Third-party manuals: reference only, not ours to publish.
+/Documentation/

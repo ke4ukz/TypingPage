@@ -72,6 +72,86 @@ const CONFIG = {
   },
 
   /* --------------------------------------------------------------------------
+     USB DRIVE (BrightSign players; ignored in a browser)
+
+     Two files are looked for in the top folder of a USB drive:
+
+       typingpage.txt        the text to type. Each line is a paragraph
+                             (blank lines are ignored); a line of three or
+                             more dashes (---) starts a new document.
+       typingpage-config.js  settings: a copy of this file, or just the parts
+                             of it to change. Laid over this file.
+
+     Either is copied to the SD card and used from there, so the drive can
+     come out straight away, and the change survives restarts. New text takes
+     over at the next page boundary; new settings restart the page at once.
+     The DOCUMENTS at the bottom of this file play until text has been loaded.
+
+     To go back to this file's settings, delete typingpage-config.js from
+     the SD card. Likewise typingpage.txt for the text.
+  -------------------------------------------------------------------------- */
+  usb: {
+    enabled: true,
+    fileName: "typingpage.txt",              // top folder of the drive; case ignored
+    configFileName: "typingpage-config.js",
+    pollSeconds: 2,             // how often to look for a drive
+    storeDir: "/storage/sd",    // where the copies that outlive the drive are kept
+    notice: true,               // on-screen feedback while a drive is in use
+    noticeSeconds: 8
+  },
+
+  /* --------------------------------------------------------------------------
+     LOG FILE (BrightSign players)
+     Everything shown on screen, plus startup details and any script errors.
+     Routine lines are written every flushSeconds; warnings and errors at once.
+  -------------------------------------------------------------------------- */
+  log: {
+    enabled: true,
+    file: "/storage/sd/typingpage.log",
+    flushSeconds: 10,
+    maxKB: 1024           // then renamed to typingpage.log.1 and started afresh
+  },
+
+  /* --------------------------------------------------------------------------
+     NETWORK ADDRESS (BrightSign players; ignored in a browser)
+
+     Whenever the player's address changes (a cable plugged in, DHCP handing
+     out an address, a cable pulled) it is shown on screen for a while, so a
+     technician can find the player without a keyboard or a console cable.
+
+     A laptop cabled straight to the player usually has no DHCP server, so
+     there is no IPv4 address to show. With linkLocal on, a port that has a
+     link but no address shows its IPv6 link-local address instead, which
+     the laptop can reach directly: http://[fe80::...%en0]/ on a Mac, where
+     en0 is the laptop's own port. The .local name may be easier.
+  -------------------------------------------------------------------------- */
+  network: {
+    show: true,
+    seconds: 30,          // how long the address stays on screen
+    pollSeconds: 3,
+    linkLocal: true,
+    showHostname: true,   // also show <hostname>.local
+
+    // The player's host name, which is also its .local name. The factory
+    // name is "brightsign-" and the serial number. null leaves it alone;
+    // otherwise letters, digits and hyphens, e.g. "lobby-wall". Like the
+    // Ethernet settings, the player remembers it, and it is only applied
+    // when it differs.
+    hostName: null,
+
+    // Ethernet addressing. The player remembers whatever was last applied,
+    // across reboots, and it is only re-applied when it differs, so:
+    //   null                 leave the player's own settings alone
+    //   { mode: "dhcp" }     the factory default; also how to undo static
+    //   { mode: "static", address: "192.168.1.50", netmask: "255.255.255.0",
+    //     gateway: "192.168.1.1", dns: ["192.168.1.1"] }
+    //                        gateway and dns may be left out, e.g. for a
+    //                        fixed address a laptop can always find.
+    // Deleting this setting later does NOT put the player back on DHCP.
+    ethernet: null
+  },
+
+  /* --------------------------------------------------------------------------
      SCENE — whatever sits behind the page.
      Any CSS `background` shorthand: colour, gradient, url(...) texture.
   -------------------------------------------------------------------------- */
@@ -252,8 +332,12 @@ const CONFIG = {
   /* --------------------------------------------------------------------------
      DOCUMENTS
      Typed in sequence, then looped. Each document is an array of paragraph
-     strings, or a single string with blank lines between paragraphs.
+     strings, or a single string with blank lines between paragraphs. A
+     document too long for the page continues onto further pages; set
+     paginate: false to clip it instead.
   -------------------------------------------------------------------------- */
+  paginate: true,
+
   documents: [
     [
       "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",

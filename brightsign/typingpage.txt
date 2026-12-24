@@ -1,0 +1,7 @@
+This text came from a USB drive. Each line of the file is one paragraph, and blank lines between paragraphs are fine but not needed.
+
+Paste whatever you like here, save the file as typingpage.txt in the root of the drive, and plug the drive into the player. The new text starts after the page that is currently being typed, and the drive can be removed once the on-screen notice says so.
+
+A line of three dashes starts a new document:
+---
+This is the second document. If a document is too long for the page, it simply continues on the next page.
