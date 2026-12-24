@@ -267,17 +267,26 @@
     if (!found) return [toHex(fallback), toHex(fallback)];
     return [toHex(found[0]), toHex(found[found.length - 1])];
   }
+  // Where the background glow is centred, as fractions of the screen.
+  function focusOf(cssBackground) {
+    const m = /at\s+(-?[\d.]+)%\s+(-?[\d.]+)%/.exec(String(cssBackground || ""));
+    return m ? [+m[1] / 100, +m[2] / 100] : [0.5, 0];
+  }
   function colorsOf(cfg) {
     const bg = ends(cfg.scene.background, "#1b1b1b");
     const pg = ends(cfg.page.background, "#ffffff");
-    return { bgInner: bg[0], bgOuter: bg[1], pageTop: pg[0], pageBottom: pg[1], text: toHex(cfg.text.color) };
+    const at = focusOf(cfg.scene.background);
+    return { bgInner: bg[0], bgOuter: bg[1], bgX: at[0], bgY: at[1],
+             pageTop: pg[0], pageBottom: pg[1], text: toHex(cfg.text.color) };
   }
-  const sceneCss = c => "radial-gradient(ellipse at 50% 0%, " + c.bgInner + " 0%, " + c.bgOuter + " 100%)";
+  const pct = f => Math.round(f * 1000) / 10 + "%";
+  const sceneCss = c => "radial-gradient(ellipse at " + pct(c.bgX) + " " + pct(c.bgY) + ", " +
+                        c.bgInner + " 0%, " + c.bgOuter + " 100%)";
   const pageCss = c => "linear-gradient(178deg, " + c.pageTop + " 0%, " + c.pageBottom + " 100%)";
 
   // Lays the picked colors over a config, touching only what was changed.
   function applyColors(cfg, c) {
-    if (c.bgInner !== baseColors.bgInner || c.bgOuter !== baseColors.bgOuter) cfg.scene.background = sceneCss(c);
+    if (["bgInner", "bgOuter", "bgX", "bgY"].some(k => c[k] !== baseColors[k])) cfg.scene.background = sceneCss(c);
     if (c.pageTop !== baseColors.pageTop || c.pageBottom !== baseColors.pageBottom) cfg.page.background = pageCss(c);
     if (c.text !== baseColors.text) cfg.text.color = c.text;
     return cfg;
@@ -305,7 +314,8 @@
         // edit) falls back to config.js.
         for (const k of Object.keys(colors)) {
           const c = saved.colors && saved.colors[k];
-          if (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) colors[k] = c;
+          if (typeof colors[k] === "number" ? typeof c === "number" && isFinite(c)
+                                            : typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) colors[k] = c;
         }
         customText = saved.text || null;
       }
@@ -370,6 +380,8 @@
     { title: "Colors", live: true, rows: [
       ["color.bgInner", "Background, centre", "color"],
       ["color.bgOuter", "Background, edge", "color"],
+      ["color.bgX", "Glow centre, across", -0.5, 1.5, 0.01, "%"],
+      ["color.bgY", "Glow centre, down", -0.5, 1.5, 0.01, "%"],
       ["color.pageTop", "Page, top", "color"],
       ["color.pageBottom", "Page, bottom", "color"],
       ["color.text", "Text", "color"]
@@ -519,6 +531,16 @@
     "color.bgOuter": {
       short: "The background color at the edges.",
       long: ["The dark end of the background glow. Set it the same as the centre color for a flat background."]
+    },
+    "color.bgX": {
+      short: "Where the background glow is centred, left to right across the screen.",
+      long: ["0% is the screen's left edge, 50% its middle and 100% its right edge. It is measured on the whole screen, not the page, because the background sits behind everything.",
+             "Values past either edge put the glow just off screen, so only its softer fringe shows."]
+    },
+    "color.bgY": {
+      short: "Where the background glow is centred, top to bottom.",
+      long: ["0% is the top of the screen, 50% its middle and 100% the bottom. The shipped look puts it at the top, like light from above.",
+             "Below 0% puts the glow just above the screen, so only its softer fringe shows. That gives a gentler wash of light."]
     },
     "color.pageTop": {
       short: "The page's color at the top.",
