@@ -28,6 +28,8 @@ const TypingPage = (function () {
     //   "eject" — rolls up and out of frame, a fresh one feeds in from below
     //   "fade"  — page and text fade out together, the next one fades in
     //   "clear" — the text simply disappears in place (screens, editors)
+    //   "tear"  — torn in two along a jagged line, the halves curling and
+    //             falling away; a fresh one feeds in from below
     transition: "eject",
 
     // Unattended displays never reload, so a hosted page keeps serving the copy
@@ -156,7 +158,10 @@ const TypingPage = (function () {
       fadeInDuration: 700,     // "fade": the next page fades up
       fadeEasing: "cubic-bezier(.4,0,.5,1)",
       gapAfterFade: 220,       // empty beat between faded pages
-      clearPause: 700          // blank interval when transition is "clear"
+      clearPause: 700,         // blank interval when transition is "clear"
+      tearDuration: 1800,      // "tear": rip, curl and fall away
+      tearEasing: "cubic-bezier(.4,.05,.65,1)",
+      gapAfterTear: 260
     },
 
     // A document too long for the page continues on further pages instead
@@ -711,9 +716,111 @@ const TypingPage = (function () {
     const MODE = cfg.transition;
     const TM = cfg.timing;
 
+    /* --- "tear" ---
+
+       Two copies of the finished page, each clipped to one side of a jagged
+       line, take its place. Each half is a chain of strips hinged edge to
+       edge, each turned a little further than the one before, so the half
+       bends into a curl rather than tilting flat. The outermost strip is
+       where a hand would hold the page and stays flat; the curl is greatest
+       at the rip. Under 90 degrees in total, so no strip shows its back. */
+
+    const TEAR_STRIPS = 5;
+    const TEAR_CURL = 18;           // degrees per strip
+
+    function tearSheet() {
+      const stageBox = mount.getBoundingClientRect();
+      const box = sheet.getBoundingClientRect();
+      const w = box.width, h = box.height;
+
+      // The rip: wanders a little either side of the middle, with a short
+      // zigzag on top of the wander for torn fibres.
+      const n = 30, pts = [];
+      let drift = (Math.random() - 0.5) * 0.04;
+      for (let i = 0; i <= n; i++) {
+        drift = Math.max(-0.04, Math.min(0.04, drift + (Math.random() - 0.5) * 0.022));
+        const zig = (i % 2 ? 1 : -1) * (0.002 + Math.random() * 0.008);
+        pts.push([w * (0.5 + drift + zig), h * i / n]);
+      }
+      const xs = pts.map(p => p[0]);
+      const minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+      const poly = list => "polygon(" + list.map(p => p[0].toFixed(1) + "px " + p[1].toFixed(1) + "px").join(",") + ")";
+      const clip = {
+        left: poly([[0, 0]].concat(pts, [[0, h]])),
+        right: poly([[w, 0], [w, h]].concat(pts.slice().reverse()))
+      };
+      const footX = pts[n][0];
+
+      const template = sheet.cloneNode(true);
+      template.removeAttribute("style");
+      template.querySelectorAll(".tp-cursor").forEach(c => c.remove());
+
+      const root = document.createElement("div");
+      root.className = "tp-tear";
+      root.style.cssText =
+        "left:" + (box.left - stageBox.left) + "px;top:" + (box.top - stageBox.top) + "px;" +
+        "width:" + w + "px;height:" + h + "px;perspective:" + Math.round(h * 2.4) + "px;" +
+        "--tp-tear-dur:" + TM.tearDuration + "ms;--tp-tear-ease:" + TM.tearEasing;
+
+      for (const side of ["left", "right"]) {
+        const sign = side === "left" ? -1 : 1;
+        const extent = side === "left" ? maxX : w - minX;
+        const sw = extent / TEAR_STRIPS;
+
+        const half = document.createElement("div");
+        half.className = "tp-tear-half";
+        half.style.cssText =
+          "transform-origin:" + footX + "px " + h + "px;" +
+          "--tp-dx:" + (sign * w * 0.14) + "px;--tp-rz:" + (sign * 10) + "deg;--tp-fall:" + (h * 0.5) + "px";
+
+        let parent = half;
+        for (let k = 0; k < TEAR_STRIPS; k++) {
+          const x0 = side === "left" ? k * sw : w - (k + 1) * sw;    // page x of this strip
+          const strip = document.createElement("div");
+          strip.className = "tp-tear-strip";
+          strip.style.cssText =
+            "left:" + (k === 0 ? x0 : (side === "left" ? sw : -sw)) + "px;width:" + sw + "px;" +
+            "transform-origin:" + side + " center;" +
+            // Left curls away from the viewer, right towards.
+            "--tp-curl:" + (k === 0 ? 0 : -sign * TEAR_CURL) + "deg";
+
+          const face = document.createElement("div");
+          face.className = "tp-tear-face";
+          // Reach a pixel under the next strip, so no hairline shows at
+          // the hinge.
+          face.style[side === "left" ? "right" : "left"] = "-1px";
+          const copy = template.cloneNode(true);
+          copy.style.left = -x0 + "px";
+          copy.style.clipPath = clip[side];
+          // Shading lives inside the copy, so the rip clips it too. A
+          // gradient into the next strip's shade keeps the curl smooth
+          // rather than faceted.
+          const shade = document.createElement("div");
+          shade.className = "tp-tear-shade";
+          const tone = side === "left" ? [0, 0, 0, 0.075] : [255, 255, 255, 0.04];
+          const rgba = j => "rgba(" + tone.slice(0, 3).join(",") + "," + (j * tone[3]).toFixed(3) + ")";
+          // Covering the pixel of overlap at the hinge too.
+          shade.style.left = (side === "left" ? x0 : x0 - 1) + "px";
+          shade.style.width = (sw + 1) + "px";
+          shade.style.setProperty("--tp-shade",
+            "linear-gradient(to " + (side === "left" ? "right" : "left") + "," + rgba(k) + "," + rgba(k + 1) + ")");
+          copy.appendChild(shade);
+          face.appendChild(copy);
+          strip.appendChild(face);
+          parent.appendChild(strip);
+          parent = strip;
+        }
+        root.appendChild(half);
+      }
+
+      mount.appendChild(root);
+      return root;
+    }
+
     async function enter() {
-      if (MODE === "eject") {
+      if (MODE === "eject" || MODE === "tear") {
         snapTo("transform", OFF_BOTTOM);
+        sheet.style.opacity = "";             // hidden while its halves fell away
         await nextFrame();
         await animateTo("transform", HOME, TM.feedDuration, TM.feedEasing);
       } else if (MODE === "fade") {
@@ -724,7 +831,15 @@ const TypingPage = (function () {
     }
 
     async function exit() {
-      if (MODE === "eject") {
+      if (MODE === "tear") {
+        const torn = tearSheet();
+        // Not visibility: typed characters set their own visibility, and
+        // would show through.
+        snapTo("opacity", "0");
+        try { await wait(TM.tearDuration); }
+        finally { torn.remove(); }
+        await wait(TM.gapAfterTear);
+      } else if (MODE === "eject") {
         await animateTo("transform", OFF_TOP, TM.ejectDuration, TM.ejectEasing);
         await wait(TM.gapAfterEject);
       } else if (MODE === "fade") {
@@ -755,7 +870,7 @@ const TypingPage = (function () {
 
       // Start the first page off-stage, so it arrives the same way every
       // later page does instead of flashing into view fully formed.
-      if (MODE === "eject") snapTo("transform", OFF_BOTTOM);
+      if (MODE === "eject" || MODE === "tear") snapTo("transform", OFF_BOTTOM);
       else if (MODE === "fade") snapTo("opacity", "0");
       await wait(TM.startDelay);
 

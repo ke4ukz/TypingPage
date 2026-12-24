@@ -17,6 +17,8 @@ const CONFIG = {
                  the platen, and a fresh one feeds in from below
        "fade"  — page and text fade away together, the next one fades up
        "clear" — the text simply disappears in place, the page never moves
+       "tear"  — the page is torn in two along a jagged line, the halves
+                 curling apart and falling away; a fresh one feeds in
 
      "eject" and "fade" are the two ways a paper-style look can hand over;
      screen-style looks (terminals, editors) generally want "clear".
@@ -326,7 +328,11 @@ const CONFIG = {
     fadeEasing: "cubic-bezier(.4,0,.5,1)",
     gapAfterFade: 220,        // "fade": empty beat between pages
 
-    clearPause: 700           // "clear": blank interval before the next block
+    clearPause: 700,          // "clear": blank interval before the next block
+
+    tearDuration: 1800,       // "tear": rip, curl and fall away
+    tearEasing: "cubic-bezier(.4,.05,.65,1)",
+    gapAfterTear: 260         // "tear": empty platen before the next page
   },
 
   /* --------------------------------------------------------------------------
