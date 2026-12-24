@@ -18,8 +18,9 @@ is exactly what the sign plays.
 ### Tuning for a customer
 
 Open `tune.html`, paste the customer's text under **Your text**, and adjust.
-Typing, pacing and timing controls change the running page on the next
-keystroke. Text-size and cursor controls restart the page. The panel shows the
+Typing, pacing, timing and color controls change the running page straight
+away. The colors are the background's centre and edge, the page's top and
+bottom, and the text. Text-size and cursor controls restart the page. The panel shows the
 measured characters and words per minute and how long the last page took.
 
 **Download typingpage-config.js** saves only what differs from `config.js`.
@@ -72,8 +73,12 @@ to normal for the last lines — about 20s per page instead of 68s. Set
 
 - `transition` — how a finished page hands over to the next: `"eject"` (rolls
   up and out as though pulled from the platen, a fresh one feeds in from
-  below), `"fade"` (page and text fade away together, the next fades up), or
-  `"clear"` (text disappears in place, the page never moves). The paper look
+  below), `"fade"` (page and text fade away together, the next fades up),
+  `"clear"` (text disappears in place, the page never moves), or `"tear"`
+  (torn in two along a jagged line, one half curling away and the other
+  towards you as they fall; a fresh page feeds in). The tear is CSS 3D
+  transforms only: each half is a chain of hinged strips, which is what lets
+  it curl rather than tilt flat. The paper look
   can use either `eject` or `fade`; screen looks generally want `clear`.
   Durations for all three live in `timing`.
 - `reload` — how (and whether) an unattended display refreshes itself to pick

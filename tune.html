@@ -187,28 +187,72 @@
     return [[0, 1], [hold, 1], [ramp, c.fast], [1 - ramp, c.fast], [1 - hold, 1], [1, 1]];
   }
 
+  /* ---------- colors, as five pickers ----------
+
+     The config holds CSS backgrounds (gradients). The pickers offer the two
+     ends of each: the background's centre and edge, the page's top and
+     bottom, and the text. Untouched, the original CSS is kept exactly. */
+
+  const probe = document.createElement("canvas").getContext("2d");
+  function toHex(css) {
+    probe.fillStyle = "#000";
+    probe.fillStyle = css;
+    const v = probe.fillStyle;                 // "#rrggbb" or "rgba(...)"
+    if (v[0] === "#") return v;
+    const m = v.match(/[\d.]+/g) || [0, 0, 0];
+    return "#" + m.slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("");
+  }
+  function ends(cssBackground, fallback) {
+    const found = String(cssBackground || "").match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi);
+    if (!found) return [toHex(fallback), toHex(fallback)];
+    return [toHex(found[0]), toHex(found[found.length - 1])];
+  }
+  function colorsOf(cfg) {
+    const bg = ends(cfg.scene.background, "#1b1b1b");
+    const pg = ends(cfg.page.background, "#ffffff");
+    return { bgInner: bg[0], bgOuter: bg[1], pageTop: pg[0], pageBottom: pg[1], text: toHex(cfg.text.color) };
+  }
+  const sceneCss = c => "radial-gradient(ellipse at 50% 0%, " + c.bgInner + " 0%, " + c.bgOuter + " 100%)";
+  const pageCss = c => "linear-gradient(178deg, " + c.pageTop + " 0%, " + c.pageBottom + " 100%)";
+
+  // Lays the picked colors over a config, touching only what was changed.
+  function applyColors(cfg, c) {
+    if (c.bgInner !== baseColors.bgInner || c.bgOuter !== baseColors.bgOuter) cfg.scene.background = sceneCss(c);
+    if (c.pageTop !== baseColors.pageTop || c.pageBottom !== baseColors.pageBottom) cfg.page.background = pageCss(c);
+    if (c.text !== baseColors.text) cfg.text.color = c.text;
+    return cfg;
+  }
+
   /* ---------- state ---------- */
 
-  const TUNED = ["transition", "typing", "speedCurve", "timing", "cursor", "text"];
+  const TUNED = ["transition", "typing", "speedCurve", "timing", "cursor", "text", "scene", "page"];
   const pick = cfg => { const o = {}; TUNED.forEach(k => { o[k] = merge(cfg[k]); }); return o; };
   const baseState = pick(BASE);
   const baseCurve = curveFromStops(BASE.speedCurve.stops);
+  const baseColors = colorsOf(BASE);
 
-  let state, curve, customText = null;
+  let state, curve, colors, customText = null;
   function load() {
     state = pick(BASE);
     curve = merge(baseCurve);
+    colors = merge(baseColors);
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) || "null");
       if (saved) {
         state = merge(state, saved.state);
         curve = merge(curve, saved.curve);
+        // Only well-formed colors: anything else (an older tuner, a hand
+        // edit) falls back to config.js.
+        for (const k of Object.keys(colors)) {
+          const c = saved.colors && saved.colors[k];
+          if (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) colors[k] = c;
+        }
         customText = saved.text || null;
       }
     } catch (e) { /* first visit, or storage blocked */ }
   }
   function save() {
-    try { localStorage.setItem(STORE, JSON.stringify({ state, curve, text: customText })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ state, curve, colors, text: customText })); } catch (e) { /* ignore */ }
   }
 
   const get = (obj, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
@@ -253,13 +297,22 @@
       ["typing.paragraphPause", "End of paragraph", 0, 4000, 10, "ms"]
     ]},
     { title: "Between pages", live: true, rows: [
-      ["transition", "Transition", "select", ["eject", "fade", "clear"], null, null, "How a finished page gives way to the next."],
+      ["transition", "Transition", "select", ["eject", "fade", "clear", "tear"], null, null, "How a finished page gives way to the next."],
       ["timing.holdAfterComplete", "Hold finished page", 0, 15000, 100, "ms"],
       ["timing.ejectDuration", "Eject: roll out", 200, 4000, 50, "ms"],
       ["timing.feedDuration", "Eject: feed in", 200, 4000, 50, "ms"],
       ["timing.fadeOutDuration", "Fade: out", 100, 4000, 50, "ms"],
       ["timing.fadeInDuration", "Fade: in", 100, 4000, 50, "ms"],
-      ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"]
+      ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"],
+      ["timing.tearDuration", "Tear: rip and fall", 600, 5000, 50, "ms"],
+      ["timing.gapAfterTear", "Tear: pause after", 0, 3000, 50, "ms"]
+    ]},
+    { title: "Colors", live: true, rows: [
+      ["color.bgInner", "Background, centre", "color"],
+      ["color.bgOuter", "Background, edge", "color"],
+      ["color.pageTop", "Page, top", "color"],
+      ["color.pageBottom", "Page, bottom", "color"],
+      ["color.text", "Text", "color"]
     ]},
     { title: "Text and cursor", note: "These restart the page.", live: false, rows: [
       ["text.fontSize", "Text size", 0.8, 5, 0.05, "", "Percent of the page height."],
@@ -277,11 +330,13 @@
 
   function readValue(path) {
     if (path.startsWith("curve.")) return curve[path.slice(6)];
+    if (path.startsWith("color.")) return colors[path.slice(6)];
     if (path === "text.paragraphIndentCh") return indentCh(state.text.paragraphIndent);
     return get(state, path);
   }
   function baseValue(path) {
     if (path.startsWith("curve.")) return baseCurve[path.slice(6)];
+    if (path.startsWith("color.")) return baseColors[path.slice(6)];
     if (path === "text.paragraphIndentCh") return indentCh(baseState.text.paragraphIndent);
     return get(baseState, path);
   }
@@ -312,6 +367,10 @@
           type = "check";
           row.classList.add("check");
           row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + label + '</span><input type="checkbox" id="' + id + '"></label>';
+        } else if (a === "color") {
+          type = "color";
+          row.classList.add("check");
+          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + label + '</span><input type="color" id="' + id + '"></label>';
         } else if (a === "select") {
           type = "select";
           row.innerHTML = '<div class="top"><label for="' + id + '">' + label + '</label><select id="' + id + '">' +
@@ -358,7 +417,7 @@
   let live = null;          // the config object the engine is running
 
   function effective() {
-    const cfg = merge(BASE, state);
+    const cfg = applyColors(merge(BASE, state), colors);
     cfg.speedCurve.stops = stopsFromCurve(curve);
     if (customText) {
       const docs = TypingPageUsb.parse(customText);
@@ -374,11 +433,21 @@
 
   let restartTimer = 0;
   function onInput(i) {
-    let v = i.type === "check" ? i.el.checked : i.type === "select" ? i.el.value : +i.el.value;
+    let v = i.type === "check" ? i.el.checked
+          : i.type === "select" || i.type === "color" ? i.el.value
+          : +i.el.value;
 
     if (i.path.startsWith("curve.")) {
       curve[i.path.slice(6)] = v;
       if (live) live.speedCurve.stops = stopsFromCurve(curve);
+    } else if (i.path.startsWith("color.")) {
+      colors[i.path.slice(6)] = v;
+      // The engine draws these from custom properties, so a running page
+      // can simply be repainted.
+      const c = applyColors(merge(BASE), colors), root = document.documentElement.style;
+      root.setProperty("--tp-scene-bg", c.scene.background);
+      root.setProperty("--tp-page-bg", c.page.background);
+      root.setProperty("--tp-text-color", c.text.color);
     } else if (i.path === "text.paragraphIndentCh") {
       state.text.paragraphIndent = v + "ch";
     } else {
@@ -488,6 +557,7 @@
     if (!confirm("Put every control back to the values in config.js?")) return;
     state = pick(BASE);
     curve = merge(baseCurve);
+    colors = merge(baseColors);
     save();
     refresh();
     restart();

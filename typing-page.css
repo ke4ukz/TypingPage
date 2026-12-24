@@ -120,3 +120,70 @@ body { background: var(--tp-scene-bg, #1b1b1b); }
   50%  { opacity: 0; }
   100% { opacity: var(--tp-cursor-opacity); }
 }
+
+/* ---- "tear" transition ------------------------------------------------------
+   typing-page.js copies the finished page into two halves along a jagged
+   line and hides the original. Each half is a chain of narrow strips, each
+   hinged on the last and turned a little further, which bends it into a
+   curl: the left half curls away, the right towards you. Every moving part
+   is a transform keyframe animation, so it runs on the compositor. */
+
+.tp-tear {
+  position: absolute;
+  pointer-events: none;
+  animation: tp-tear-fade var(--tp-tear-dur) linear forwards;
+}
+.tp-tear-half,
+.tp-tear-strip {
+  position: absolute;
+  top: 0;
+  transform-style: preserve-3d;
+}
+.tp-tear-half {
+  left: 0;
+  width: 100%;
+  height: 100%;
+  animation: tp-tear-half var(--tp-tear-dur) var(--tp-tear-ease) forwards;
+}
+.tp-tear-strip {
+  height: 100%;
+  animation: tp-tear-curl var(--tp-tear-dur) cubic-bezier(.2,.6,.35,1) forwards;
+}
+.tp-tear-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.tp-tear-face > .tp-sheet {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  box-shadow: none;
+}
+/* Light falling across the curl: the strips turning away darken, the ones
+   turning towards you catch a little light. */
+.tp-tear-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  background: var(--tp-shade);
+  opacity: 0;
+  animation: tp-tear-shade var(--tp-tear-dur) ease-out forwards;
+}
+
+@keyframes tp-tear-curl {
+  from { transform: rotateY(0deg); }
+  to   { transform: rotateY(var(--tp-curl)); }
+}
+/* Pivot apart from the foot of the rip, then come free and fall. */
+@keyframes tp-tear-half {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  45%  { transform: translate(calc(var(--tp-dx) * .3), 0) rotate(calc(var(--tp-rz) * .65)); }
+  100% { transform: translate(var(--tp-dx), var(--tp-fall)) rotate(var(--tp-rz)); }
+}
+@keyframes tp-tear-shade { to { opacity: 1; } }
+@keyframes tp-tear-fade {
+  0%, 62% { opacity: 1; }
+  100%    { opacity: 0; }
+}
