@@ -4,7 +4,14 @@
    everything it does is driven by the config object handed to TypingPage.start.
 
    API
-     TypingPage.start(config, mountElement)  -> effective config (defaults merged)
+     TypingPage.start(config, mountElement)  -> effective config (defaults merged).
+                                                Its typing, speedCurve and timing
+                                                are read on every keystroke, so
+                                                changing them on the returned
+                                                object takes effect at once.
+     TypingPage.setDocuments(documents)      -> replace what plays, from the next
+                                                page boundary (or at once, if
+                                                nothing is playing yet)
      TypingPage.stop()
      TypingPage.merge(base, patch)           -> deep-merged copy (used by presets)
      TypingPage.DEFAULTS
@@ -152,6 +159,44 @@ const TypingPage = (function () {
       clearPause: 700          // blank interval when transition is "clear"
     },
 
+    // A document too long for the page continues on further pages instead
+    // of being cut off. Split at a word boundary; a paragraph carried over
+    // onto the next page is not indented again.
+    paginate: true,
+
+    // Text and settings from a USB drive (usb.js; BrightSign only, inert in
+    // a browser). The engine itself ignores this block.
+    usb: {
+      enabled: true,
+      fileName: "typingpage.txt",  // in the root of the drive; case ignored
+      configFileName: "typingpage-config.js",
+      pollSeconds: 2,              // how often to look for a drive
+      storeDir: "/storage/sd",     // where the copy that survives unplugging lives
+      notice: true,                // on-screen feedback while a drive is in use
+      noticeSeconds: 8
+    },
+
+    // Log file (log.js; BrightSign only). The engine itself ignores this.
+    log: {
+      enabled: true,
+      file: "/storage/sd/typingpage.log",
+      flushSeconds: 10,            // warnings and errors are written at once
+      maxKB: 1024                  // then renamed to .log.1 and started afresh
+    },
+
+    // On-screen network address whenever it changes (network-info.js;
+    // BrightSign only). The engine itself ignores this block.
+    network: {
+      show: true,
+      seconds: 30,                 // how long the address stays up
+      pollSeconds: 3,
+      linkLocal: true,             // with a link but no DHCP, show fe80:: address
+      showHostname: true,          // also show <hostname>.local
+      hostName: null,              // null: leave the player's host name alone
+      ethernet: null               // null: leave the player's settings alone;
+                                   // { mode: "dhcp" } or { mode: "static", ... }
+    },
+
     // Array of documents, typed in sequence then looped. Each is an array of
     // paragraph strings, or one string with blank lines between paragraphs.
     documents: []
@@ -212,8 +257,15 @@ const TypingPage = (function () {
   let skinStyle = null;
   let onResize = null;
   let blinkTimer = null;
+  let pendingDocs = null;     // set by setDocuments, taken at a page boundary
+  let wakeLoop = null;        // resolves a loop that is waiting for documents
 
   const CANCELLED = { cancelled: true };
+
+  function setDocuments(documents) {
+    pendingDocs = Array.isArray(documents) ? documents : [];
+    if (wakeLoop) wakeLoop();
+  }
 
   function stop() {
     token++;
@@ -229,6 +281,7 @@ const TypingPage = (function () {
 
   function start(userConfig, mountElement) {
     stop();
+    pendingDocs = null;         // the config's documents are authoritative at start
 
     const cfg = merge(DEFAULTS, userConfig);
     const run = ++token;
@@ -398,12 +451,17 @@ const TypingPage = (function () {
       return String(entry).split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
     }
 
-    function buildDocument(paragraphs) {
+    // Builds a page from `paragraphs`. With pagination on, whatever does not
+    // fit is removed again and returned as { paragraphs, continued } for the
+    // next page; null means it all fitted. `continued` says the first
+    // paragraph began on an earlier page, so it is not indented again.
+    function buildDocument(paragraphs, continued) {
       doc.textContent = "";
       chars = [];
 
-      for (const text of paragraphs) {
+      paragraphs.forEach((text, n) => {
         const p = document.createElement("p");
+        if (n === 0 && continued) p.className = "tp-cont";
         for (const c of text) {
           const span = document.createElement("span");
           span.className = "tp-ch";
@@ -413,11 +471,48 @@ const TypingPage = (function () {
         }
         if (chars.length) chars[chars.length - 1].endOfParagraph = true;
         doc.appendChild(p);
-      }
+      });
+
+      const rest = cfg.paginate ? overflow(paragraphs) : null;
 
       doc.appendChild(cursor);
       placeCursor(0);
       pokeCursor();
+      return rest;
+    }
+
+    // Layout is final before anything is typed (that is the point of building
+    // the page up front), so what fits can be measured exactly. Overflow is
+    // always whole lines, and a wrapped line starts at a word, so the first
+    // character that ends below the page is where the next page begins.
+    function overflow(paragraphs) {
+      const limit = doc.clientHeight;
+      const ps = Array.from(doc.children);
+      const pi = ps.findIndex(p => p.offsetTop + p.offsetHeight > limit);
+      if (pi < 0) return null;
+
+      const spans = Array.from(ps[pi].children);
+      let cut = 0;
+      while (cut < spans.length && spans[cut].offsetTop + spans[cut].offsetHeight <= limit) cut++;
+      // Belt and braces: never split inside a word.
+      while (cut > 0 && cut < spans.length && spans[cut - 1].textContent !== " ") cut--;
+
+      // Nothing at all fits (a page too small for one line): keep it all
+      // here, clipped, rather than paginating forever.
+      if (pi === 0 && cut === 0) return null;
+
+      const after = Array.from(paragraphs[pi]).slice(cut).join("").replace(/^\s+/, "");
+
+      // Take the overflow off the page. Spaces left at the break would be
+      // typed into thin air, so they go too.
+      ps.slice(cut === 0 ? pi : pi + 1).forEach(p => p.remove());
+      spans.slice(cut).forEach(el => el.remove());
+      for (let i = cut - 1; i >= 0 && spans[i].textContent === " "; i--) spans[i].remove();
+      chars = chars.filter(e => e.el.isConnected);
+      if (chars.length) chars[chars.length - 1].endOfParagraph = true;
+
+      const next = (cut > 0 ? [after] : []).concat(paragraphs.slice(cut > 0 ? pi + 1 : pi)).filter(Boolean);
+      return next.length ? { paragraphs: next, continued: cut > 0 } : null;
     }
 
     function reveal(entry) {
@@ -463,7 +558,8 @@ const TypingPage = (function () {
       return stops[stops.length - 1][1];
     }
 
-    const scalePauses = SC.enabled && SC.scalePunctuation !== false;
+    // A function, not a constant, so a tuner can flip it on a running page.
+    const scalePauses = () => SC.enabled && SC.scalePunctuation !== false;
     const burst = { left: 0 };
 
     function delayFor(c, speed) {
@@ -485,7 +581,7 @@ const TypingPage = (function () {
       if (c === "," || c === ";" || c === ":") extra = T.commaPause;
       else if (c === "." || c === "!" || c === "?") extra = T.sentencePause;
 
-      return d * speed + extra * (scalePauses ? speed : 1);
+      return d * speed + extra * (scalePauses() ? speed : 1);
     }
 
     /* --- async plumbing, all cancellable via the run token --- */
@@ -600,7 +696,7 @@ const TypingPage = (function () {
 
         if (entry.endOfParagraph && i < total - 1) {
           placeCursor(i + 1);
-          await wait(T.paragraphPause * (scalePauses ? speed : 1));
+          await wait(T.paragraphPause * (scalePauses() ? speed : 1));
         }
       }
       placeCursor(total);
@@ -641,11 +737,21 @@ const TypingPage = (function () {
     }
 
     async function loop() {
-      const docs = cfg.documents;
-      if (!docs || !docs.length) return;
+      let docs = cfg.documents || [];
       let sinceReload = Date.now();
       let probeAgainAt = 0;
       let index = 0;
+      let carry = null;           // the rest of a document that overflowed
+
+      // New documents from setDocuments() start from the top, at the next
+      // page boundary, even part-way through a multi-page document.
+      const takePending = () => {
+        if (!pendingDocs) return;
+        docs = pendingDocs;
+        pendingDocs = null;
+        index = 0;
+        carry = null;
+      };
 
       // Start the first page off-stage, so it arrives the same way every
       // later page does instead of flashing into view fully formed.
@@ -653,15 +759,30 @@ const TypingPage = (function () {
       else if (MODE === "fade") snapTo("opacity", "0");
       await wait(TM.startDelay);
 
+      // Pagination measures the text, so the font has to be the real one.
+      if (document.fonts && document.fonts.ready) { await document.fonts.ready; alive(); }
+
       for (;;) {
-        buildDocument(toParagraphs(docs[index % docs.length]));
+        takePending();
+        while (!docs.length) {
+          await new Promise(r => { wakeLoop = r; });
+          wakeLoop = null;
+          alive();
+          takePending();
+        }
+
+        carry = carry
+          ? buildDocument(carry.paragraphs, carry.continued)
+          : buildDocument(toParagraphs(docs[index % docs.length]), false);
 
         await enter();
         await typeDocument();
         await wait(TM.holdAfterComplete);
         await exit();
 
-        // Page boundary: the only safe moment to pick up new content.
+        if (carry) continue;      // same document, next page
+
+        // Document boundary: the only safe moment to reload.
         if (reloadAfter && Date.now() - sinceReload >= reloadAfter && Date.now() >= probeAgainAt) {
           if (!RL.probe) {
             doReload();
@@ -700,5 +821,5 @@ const TypingPage = (function () {
     return cfg;
   }
 
-  return { start, stop, merge, DEFAULTS };
+  return { start, stop, setDocuments, merge, DEFAULTS };
 })();

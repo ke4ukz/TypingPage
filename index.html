@@ -22,8 +22,17 @@
 <div class="tp-stage" id="stage"></div>
 
 <script src="typing-page.js"></script>
+<script src="log.js"></script>
+<script src="notice.js"></script>
+<script src="usb.js"></script>
+<script src="network-info.js"></script>
+<script src="app.js"></script>
 <script src="config.js"></script>
-<script>TypingPage.start(CONFIG, document.getElementById("stage"));</script>
+<script>
+  // On a BrightSign player this also runs the log, USB text and settings and
+  // the network notice; in a browser it is just the typing page.
+  TypingPageApp.start(CONFIG, document.getElementById("stage"));
+</script>
 
 </body>
 </html>

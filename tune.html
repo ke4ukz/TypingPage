@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing Page — Tuner</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="typing-page.css">
+<style>
+  /* ===========================================================================
+     Tuner chrome. Starts from config.js and lets anyone adjust the typing
+     while it runs, then hands back a typingpage-config.js with just the
+     changes, ready for a USB drive.
+     =========================================================================== */
+
+  :root {
+    --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --ui-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --panel-w: 360px;
+  }
+
+  #panel {
+    position: fixed;
+    z-index: 20;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(var(--panel-w), calc(100vw - 24px));
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: rgba(18,18,22,.9);
+    border: 1px solid rgba(255,255,255,.13);
+    box-shadow: 0 18px 60px rgba(0,0,0,.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #e8e8ec;
+    font: 13px/1.35 var(--ui-font);
+    transition: transform .3s ease, opacity .3s ease;
+  }
+  body.hidden #panel { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  #show {
+    position: fixed; z-index: 19; top: 14px; right: 14px; display: none;
+  }
+  body.hidden #show { display: block; }
+
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 12px 10px 16px;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+  header h1 {
+    flex: 1; margin: 0;
+    font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: rgba(255,255,255,.55);
+  }
+
+  #stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+  .stat { background: rgba(255,255,255,.05); border-radius: 8px; padding: 6px 8px; }
+  .stat b { display: block; font: 600 16px/1.2 var(--ui-mono); color: #fff; }
+  .stat span { font-size: 11px; color: rgba(255,255,255,.5); }
+
+  #controls { flex: 1; overflow-y: auto; padding: 4px 0 8px; }
+
+  details { border-bottom: 1px solid rgba(255,255,255,.07); }
+  summary {
+    cursor: pointer; list-style: none;
+    padding: 10px 16px 8px;
+    font-weight: 600; color: #fff;
+    display: flex; align-items: baseline; gap: 8px;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; color: rgba(255,255,255,.4); transition: transform .15s; display: inline-block; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary small { font-weight: 400; color: rgba(255,255,255,.42); font-size: 11px; }
+  .group-note { margin: -2px 16px 6px; color: rgba(255,255,255,.45); font-size: 11.5px; }
+
+  .row { padding: 5px 16px 7px; }
+  .row.changed label::after { content: " •"; color: #fc6; }
+  .row .top { display: flex; align-items: baseline; gap: 8px; }
+  .row label { flex: 1; color: #dcdce2; }
+  .row output { font: 12px var(--ui-mono); color: #fff; min-width: 64px; text-align: right; }
+  .row .help { color: rgba(255,255,255,.42); font-size: 11.5px; margin-top: 1px; }
+  .row input[type=range] { width: 100%; margin: 4px 0 0; accent-color: #f2f2f4; }
+  .row select { font: inherit; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 3px 6px; }
+  .row.check .top { cursor: pointer; }
+  .row input[type=checkbox] { accent-color: #f2f2f4; width: 16px; height: 16px; margin: 0; }
+
+  textarea {
+    box-sizing: border-box; width: calc(100% - 32px); margin: 4px 16px 6px;
+    min-height: 120px; resize: vertical;
+    font: 12px/1.4 var(--ui-mono); color: #eee;
+    background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 8px;
+  }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 10px; }
+
+  footer {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid rgba(255,255,255,.1);
+  }
+
+  button {
+    font: 500 12.5px/1 var(--ui-font);
+    color: #e8e8ec;
+    background: rgba(255,255,255,.08);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 8px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: rgba(255,255,255,.16); }
+  button.primary { background: #f2f2f4; color: #17171b; font-weight: 600; }
+  button.primary:hover { background: #fff; }
+
+  #toast {
+    position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%);
+    padding: 9px 14px; border-radius: 10px; background: rgba(0,0,0,.85); color: #fff;
+    font: 600 13px var(--ui-font); opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="tp-stage" id="stage"></div>
+
+<button id="show" title="Show controls (H)">Controls</button>
+
+<aside id="panel">
+  <header>
+    <h1>Typing tuner</h1>
+    <button id="restart" title="Start the page over (R)">Restart page</button>
+    <button id="hide" title="Hide controls (H)">Hide</button>
+  </header>
+
+  <div id="stats">
+    <div class="stat"><b id="statCpm">–</b><span>characters / min</span></div>
+    <div class="stat"><b id="statWpm">–</b><span>words / min</span></div>
+    <div class="stat"><b id="statPage">–</b><span>last page</span></div>
+  </div>
+
+  <div id="controls"></div>
+
+  <footer>
+    <button class="primary" id="download" title="Save the changes as typingpage-config.js, ready for a USB drive">Download typingpage-config.js</button>
+    <button id="copy" title="Copy the changes as typingpage-config.js text">Copy</button>
+    <button id="reset" title="Back to the values in config.js">Reset all</button>
+  </footer>
+</aside>
+
+<div id="toast"></div>
+
+<script src="typing-page.js"></script>
+<script src="usb.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const stage = document.getElementById("stage");
+  const merge = TypingPage.merge;
+  const STORE = "typingpage-tuner";
+
+  // Where we started: config.js over the engine's defaults.
+  const BASE = merge(TypingPage.DEFAULTS, CONFIG);
+
+  /* ---------- the speed curve, as three knobs ----------
+
+     The engine takes a list of stops. The shipped profile is symmetric —
+     normal speed, ramp to a fast middle, ramp back — so it is offered as
+     where the ramp starts, where it reaches full speed, and how fast. */
+
+  function curveFromStops(stops) {
+    const ok = Array.isArray(stops) && stops.length === 6;
+    return ok ? { hold: stops[1][0], ramp: stops[2][0], fast: stops[2][1] }
+              : { hold: 0.08, ramp: 0.17, fast: 0.05 };
+  }
+  function stopsFromCurve(c) {
+    const hold = Math.min(c.hold, 0.49), ramp = Math.min(Math.max(c.ramp, hold + 0.01), 0.5);
+    return [[0, 1], [hold, 1], [ramp, c.fast], [1 - ramp, c.fast], [1 - hold, 1], [1, 1]];
+  }
+
+  /* ---------- state ---------- */
+
+  const TUNED = ["transition", "typing", "speedCurve", "timing", "cursor", "text"];
+  const pick = cfg => { const o = {}; TUNED.forEach(k => { o[k] = merge(cfg[k]); }); return o; };
+  const baseState = pick(BASE);
+  const baseCurve = curveFromStops(BASE.speedCurve.stops);
+
+  let state, curve, customText = null;
+  function load() {
+    state = pick(BASE);
+    curve = merge(baseCurve);
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (saved) {
+        state = merge(state, saved.state);
+        curve = merge(curve, saved.curve);
+        customText = saved.text || null;
+      }
+    } catch (e) { /* first visit, or storage blocked */ }
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify({ state, curve, text: customText })); } catch (e) { /* ignore */ }
+  }
+
+  const get = (obj, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
+  function set(obj, path, value) {
+    const keys = path.split(".");
+    const last = keys.pop();
+    const target = keys.reduce((o, k) => o[k], obj);
+    target[last] = value;
+  }
+
+  /* ---------- the controls ----------
+
+     [path, label, min, max, step, unit, help]. Paths starting with "curve."
+     are the three speed-curve knobs above. live: changes apply to the
+     running page on the next keystroke; otherwise the page restarts. */
+
+  const GROUPS = [
+    { title: "Speed curve", note: "Speeds up through the middle of each page. Turn it off for even, natural pacing.", live: true, rows: [
+      ["speedCurve.enabled", "Speed up mid-page", "check", null, null, null, "Off: every character at the cadence below."],
+      ["curve.fast", "Mid-page speed", 0.02, 1, 0.01, "×", "Multiplier on every delay in the fast middle. 0.05 = 20× faster."],
+      ["curve.hold", "Normal speed until", 0, 0.45, 0.01, "%", "How far into the page the speed-up starts."],
+      ["curve.ramp", "Full speed from", 0.01, 0.5, 0.01, "%", "Where the speed-up reaches full speed. The end of the page mirrors this."],
+      ["speedCurve.scalePunctuation", "Shorten pauses when fast", "check", null, null, null, "Also shrink the punctuation and paragraph pauses during the fast part."]
+    ]},
+    { title: "Cadence", live: true, rows: [
+      ["typing.baseDelay", "Keystroke interval", 10, 250, 1, "ms", "Average time between keystrokes. Lower is faster."],
+      ["typing.jitter", "Unevenness", 0, 1, 0.01, "±%", "Random wobble on every keystroke. 0 is metronomic."],
+      ["typing.spaceFactor", "Spaces", 0.3, 1.5, 0.01, "×", "Spaces are typed this much quicker (below 1) or slower."]
+    ]},
+    { title: "Bursts and stumbles", live: true, rows: [
+      ["typing.burstChance", "Burst chance", 0, 0.5, 0.01, "%", "Odds, per keystroke, of a quick run of characters."],
+      ["typing.burstLength.0", "Burst length, shortest", 1, 40, 1, "chars"],
+      ["typing.burstLength.1", "Burst length, longest", 1, 40, 1, "chars"],
+      ["typing.burstSpeed", "Burst speed", 0.1, 1, 0.01, "×", "Delay multiplier during a burst. Lower is faster."],
+      ["typing.hesitateChance", "Stumble chance", 0, 0.25, 0.005, "%", "Odds, per keystroke, of a small hesitation."],
+      ["typing.hesitateRange.0", "Stumble length, shortest", 1, 6, 0.1, "×"],
+      ["typing.hesitateRange.1", "Stumble length, longest", 1, 6, 0.1, "×"]
+    ]},
+    { title: "Pauses", live: true, rows: [
+      ["typing.commaPause", "After , ; :", 0, 800, 10, "ms"],
+      ["typing.sentencePause", "After . ! ?", 0, 2000, 10, "ms"],
+      ["typing.paragraphPause", "End of paragraph", 0, 4000, 10, "ms"]
+    ]},
+    { title: "Between pages", live: true, rows: [
+      ["transition", "Transition", "select", ["eject", "fade", "clear"], null, null, "How a finished page gives way to the next."],
+      ["timing.holdAfterComplete", "Hold finished page", 0, 15000, 100, "ms"],
+      ["timing.ejectDuration", "Eject: roll out", 200, 4000, 50, "ms"],
+      ["timing.feedDuration", "Eject: feed in", 200, 4000, 50, "ms"],
+      ["timing.fadeOutDuration", "Fade: out", 100, 4000, 50, "ms"],
+      ["timing.fadeInDuration", "Fade: in", 100, 4000, 50, "ms"],
+      ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"]
+    ]},
+    { title: "Text and cursor", note: "These restart the page.", live: false, rows: [
+      ["text.fontSize", "Text size", 0.8, 5, 0.05, "", "Percent of the page height."],
+      ["text.lineHeight", "Line spacing", 1, 2.5, 0.05, "×"],
+      ["text.paragraphSpacing", "Space between paragraphs", 0, 6, 0.05, "", "Percent of the page height."],
+      ["text.paragraphIndentCh", "Paragraph indent", 0, 10, 0.5, "ch"],
+      ["text.inkJitter.enabled", "Typewriter ink wobble", "check"],
+      ["cursor.show", "Show cursor", "check"],
+      ["cursor.style", "Cursor style", "select", ["block", "bar", "underline"]]
+    ]}
+  ];
+
+  // The indent is a CSS length in the config ("3ch"); the slider is in ch.
+  const indentCh = s => { const m = /^([\d.]+)ch$/.exec(String(s)); return m ? +m[1] : (+s || 0); };
+
+  function readValue(path) {
+    if (path.startsWith("curve.")) return curve[path.slice(6)];
+    if (path === "text.paragraphIndentCh") return indentCh(state.text.paragraphIndent);
+    return get(state, path);
+  }
+  function baseValue(path) {
+    if (path.startsWith("curve.")) return baseCurve[path.slice(6)];
+    if (path === "text.paragraphIndentCh") return indentCh(baseState.text.paragraphIndent);
+    return get(baseState, path);
+  }
+
+  function format(v, unit) {
+    if (typeof v !== "number") return String(v);
+    if (unit === "%") return Math.round(v * 1000) / 10 + "%";
+    if (unit === "±%") return "±" + Math.round(v * 100) + "%";
+    const s = Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000);
+    return unit ? s + " " + unit : s;
+  }
+
+  const inputs = [];   // { path, el, out, row, unit, type }
+
+  function build() {
+    const box = document.getElementById("controls");
+    GROUPS.forEach((g, gi) => {
+      const det = document.createElement("details");
+      if (gi < 3) det.open = true;
+      det.innerHTML = "<summary>" + g.title + (g.live ? " <small>live</small>" : " <small>restarts page</small>") + "</summary>" +
+                      (g.note ? "<div class=group-note>" + g.note + "</div>" : "");
+      g.rows.forEach(([path, label, a, b, step, unit, help]) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        const id = "c_" + path.replace(/\W/g, "_");
+        let el, out = null, type;
+        if (a === "check") {
+          type = "check";
+          row.classList.add("check");
+          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + label + '</span><input type="checkbox" id="' + id + '"></label>';
+        } else if (a === "select") {
+          type = "select";
+          row.innerHTML = '<div class="top"><label for="' + id + '">' + label + '</label><select id="' + id + '">' +
+                          b.map(o => "<option>" + o + "</option>").join("") + "</select></div>";
+        } else {
+          type = "range";
+          row.innerHTML = '<div class="top"><label for="' + id + '">' + label + '</label><output></output></div>' +
+                          '<input type="range" id="' + id + '" min="' + a + '" max="' + b + '" step="' + step + '">';
+          out = row.querySelector("output");
+        }
+        if (help) row.insertAdjacentHTML("beforeend", "<div class=help>" + help + "</div>");
+        el = row.querySelector("input, select");
+        inputs.push({ path, el, out, row, unit, type, live: g.live });
+        el.addEventListener("input", () => onInput(inputs.find(i => i.el === el)));
+        el.addEventListener("change", () => onInput(inputs.find(i => i.el === el)));
+        det.appendChild(row);
+      });
+      box.appendChild(det);
+    });
+
+    // Your own text
+    const det = document.createElement("details");
+    det.innerHTML = "<summary>Your text <small>restarts page</small></summary>" +
+      "<div class=group-note>Paste text to type, in the same form as typingpage.txt: each line a paragraph, a line of --- for a new document.</div>" +
+      '<textarea id="text" placeholder="Paste text here…"></textarea>' +
+      '<div class="buttons"><button id="useText" class="primary">Type this</button>' +
+      '<button id="openText">Open a .txt file…</button><button id="sampleText">Back to sample text</button>' +
+      '<input type="file" id="file" accept=".txt,text/plain" hidden></div>';
+    box.appendChild(det);
+  }
+
+  function refresh() {
+    for (const i of inputs) {
+      const v = readValue(i.path);
+      if (i.type === "check") i.el.checked = !!v;
+      else i.el.value = v;
+      if (i.out) i.out.textContent = format(+v, i.unit);
+      i.row.classList.toggle("changed", JSON.stringify(v) !== JSON.stringify(baseValue(i.path)));
+    }
+  }
+
+  /* ---------- running the page ---------- */
+
+  let live = null;          // the config object the engine is running
+
+  function effective() {
+    const cfg = merge(BASE, state);
+    cfg.speedCurve.stops = stopsFromCurve(curve);
+    if (customText) {
+      const docs = TypingPageUsb.parse(customText);
+      if (docs.length) cfg.documents = docs;
+    }
+    return cfg;
+  }
+
+  function restart() {
+    live = TypingPage.start(effective(), stage);
+    pageStart = 0;
+  }
+
+  let restartTimer = 0;
+  function onInput(i) {
+    let v = i.type === "check" ? i.el.checked : i.type === "select" ? i.el.value : +i.el.value;
+
+    if (i.path.startsWith("curve.")) {
+      curve[i.path.slice(6)] = v;
+      if (live) live.speedCurve.stops = stopsFromCurve(curve);
+    } else if (i.path === "text.paragraphIndentCh") {
+      state.text.paragraphIndent = v + "ch";
+    } else {
+      set(state, i.path, v);
+      // Keep min <= max on the paired sliders.
+      const pair = /^(typing\.(?:burstLength|hesitateRange))\.(0|1)$/.exec(i.path);
+      if (pair) {
+        const arr = get(state, pair[1]);
+        if (arr[0] > arr[1]) arr[pair[2] === "0" ? 1 : 0] = v;
+      }
+      if (i.live && live && i.path !== "transition") {
+        set(live, i.path, v);
+        if (pair) set(live, pair[1], get(state, pair[1]).slice());
+      }
+    }
+    save();
+    refresh();
+
+    // The transition, and everything about the look, needs a fresh page.
+    if (!i.live || i.path === "transition") {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(restart, 350);
+    }
+  }
+
+  /* ---------- measured speed ----------
+
+     Counts characters as they appear, so it reflects everything above at
+     once — bursts, pauses, the speed curve — not a calculation. */
+
+  const reveals = [];
+  let pageStart = 0, pageTotal = 0, pageDone = 0;
+
+  new MutationObserver(muts => {
+    const now = performance.now();
+    for (const m of muts) {
+      if (m.type === "childList" && m.target.classList && m.target.classList.contains("tp-doc")) {
+        // A new page was built.
+        pageTotal = m.target.querySelectorAll(".tp-ch").length;
+        pageDone = 0;
+        pageStart = 0;
+      } else if (m.type === "attributes" && m.target.classList.contains("tp-on") &&
+                 !(m.oldValue || "").includes("tp-on")) {
+        reveals.push(now);
+        if (!pageStart) pageStart = now;
+        if (++pageDone === pageTotal && pageTotal) {
+          document.getElementById("statPage").textContent = ((now - pageStart) / 1000).toFixed(1) + " s";
+        }
+      }
+    }
+  }).observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+
+  setInterval(() => {
+    const now = performance.now(), windowMs = 10000;
+    while (reveals.length && reveals[0] < now - windowMs) reveals.shift();
+    if (reveals.length < 5) return;
+    const span = Math.max(1000, now - reveals[0]);
+    const cpm = reveals.length / span * 60000;
+    document.getElementById("statCpm").textContent = Math.round(cpm);
+    document.getElementById("statWpm").textContent = Math.round(cpm / 5);
+  }, 500);
+
+  /* ---------- export ----------
+
+     Only what differs from config.js, so the file says exactly what was
+     changed and leaves everything else to the player's own settings. */
+
+  function diff(now, was) {
+    if (JSON.stringify(now) === JSON.stringify(was)) return undefined;
+    if (!now || !was || typeof now !== "object" || Array.isArray(now)) return now;
+    const out = {};
+    for (const k of Object.keys(now)) {
+      const d = diff(now[k], was[k]);
+      if (d !== undefined) out[k] = d;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+
+  function exportText() {
+    const now = pick(effective());
+    const changes = diff(now, pick(BASE)) || {};
+    return "// typingpage-config.js — made with the Typing Page tuner.\n" +
+           "// Put this file in the top folder of a USB drive and plug it into the player.\n" +
+           "const CONFIG = " + JSON.stringify(changes, null, 2) + ";\n";
+  }
+
+  function toast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("on");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove("on"), 1800);
+  }
+
+  document.getElementById("download").onclick = () => {
+    const blob = new Blob([exportText()], { type: "text/javascript" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "typingpage-config.js";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  document.getElementById("copy").onclick = () => {
+    navigator.clipboard.writeText(exportText()).then(() => toast("Copied"), () => toast("Copy failed"));
+  };
+  document.getElementById("reset").onclick = () => {
+    if (!confirm("Put every control back to the values in config.js?")) return;
+    state = pick(BASE);
+    curve = merge(baseCurve);
+    save();
+    refresh();
+    restart();
+  };
+
+  /* ---------- panel and keys ---------- */
+
+  const hide = on => document.body.classList.toggle("hidden", on);
+  document.getElementById("hide").onclick = () => hide(true);
+  document.getElementById("show").onclick = () => hide(false);
+  document.getElementById("restart").onclick = restart;
+  addEventListener("keydown", e => {
+    if (e.target.closest("textarea, input, select")) return;
+    if (e.key === "h" || e.key === "H") hide(!document.body.classList.contains("hidden"));
+    if (e.key === "r" || e.key === "R") restart();
+  });
+
+  /* ---------- go ---------- */
+
+  load();
+  build();
+  refresh();
+
+  const textArea = document.getElementById("text");
+  textArea.value = customText || "";
+  document.getElementById("useText").onclick = () => {
+    const t = textArea.value;
+    if (!TypingPageUsb.parse(t).length) { toast("Nothing to type"); return; }
+    customText = t;
+    save();
+    restart();
+  };
+  document.getElementById("sampleText").onclick = () => {
+    customText = null;
+    textArea.value = "";
+    save();
+    restart();
+  };
+  const fileInput = document.getElementById("file");
+  document.getElementById("openText").onclick = () => fileInput.click();
+  fileInput.onchange = () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    f.arrayBuffer().then(buf => {
+      // Same decoding as the player: UTF-8, UTF-16 or Windows-1252.
+      const b = new Uint8Array(buf);
+      let t;
+      if (b[0] === 0xFF && b[1] === 0xFE) t = new TextDecoder("utf-16le").decode(b.subarray(2));
+      else if (b[0] === 0xFE && b[1] === 0xFF) t = new TextDecoder("utf-16be").decode(b.subarray(2));
+      else { try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch (e) { t = new TextDecoder("windows-1252").decode(b); } }
+      textArea.value = t;
+      document.getElementById("useText").click();
+    });
+    fileInput.value = "";
+  };
+
+  restart();
+})();
+</script>
+</body>
+</html>

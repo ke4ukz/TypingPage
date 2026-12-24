@@ -91,6 +91,7 @@ body { background: var(--tp-scene-bg, #1b1b1b); }
   white-space: pre-wrap;          /* keeps double spaces after periods */
 }
 .tp-doc p:last-child { margin-bottom: 0; }
+.tp-doc p.tp-cont { text-indent: 0; }   /* carried over from the previous page */
 
 /* The whole document is laid out up front; characters are merely made visible
    one at a time. visibility preserves layout exactly, so nothing that has

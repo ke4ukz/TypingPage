@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrightSign test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; cursor: none; overflow: hidden; }
+  body { font: 2.2vmin/1.4 system-ui, sans-serif; }
+  /* Edge frame: every side should be visible. If one is missing, the display is overscanning or cropping. */
+  #frame { position: fixed; inset: 0; border: 0.6vmin solid #e33; box-sizing: border-box; pointer-events: none; }
+  .corner { position: fixed; width: 6vmin; height: 6vmin; background: #3c3; }
+  .tl { top: 0; left: 0; } .tr { top: 0; right: 0; } .bl { bottom: 0; left: 0; } .br { bottom: 0; right: 0; }
+  main { position: absolute; inset: 8vmin; display: flex; flex-direction: column; gap: 2vmin; }
+  h1 { margin: 0; font-size: 6vmin; }
+  #fps { font: 2.6vmin/1 ui-monospace, monospace; color: #fc3; }
+  #clock { font: 700 5vmin/1 ui-monospace, monospace; }
+  table { border-collapse: collapse; }
+  td { padding: 0.3vmin 2vmin 0.3vmin 0; vertical-align: top; white-space: pre-line; }
+  td:first-child { color: #9ab; white-space: nowrap; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; font: 1.8vmin/1.35 ui-monospace, monospace; color: #cfc; }
+  /* Motion check: should glide smoothly with no stutter. */
+  #bar { position: fixed; left: 0; bottom: 10vmin; width: 100%; height: 3vmin; }
+  #dot { width: 3vmin; height: 3vmin; border-radius: 50%; background: #fc3; animation: slide 4s ease-in-out infinite alternate; }
+  @keyframes slide { from { transform: translateX(8vmin); } to { transform: translateX(calc(100vw - 11vmin)); } }
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+
+<main>
+  <h1>BrightSign test page</h1>
+  <div id="clock">--:--:--</div>
+  <div id="fps">measuring frame rate…</div>
+  <table id="info"></table>
+  <div>Storage (refreshes every 3 s; plug a USB drive in to see it appear):</div>
+  <pre id="storage">…</pre>
+</main>
+<div id="bar"><div id="dot"></div></div>
+
+<script>
+(function () {
+  "use strict";
+
+  function $(id) { return document.getElementById(id); }
+
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+
+  // Node.js is present when the widget has nodejs_enabled.
+  var nodeRequire = typeof require === "function" ? require : null;
+  var fs = null;
+  try { if (nodeRequire) fs = nodeRequire("fs"); } catch (e) { fs = null; }
+
+  function renderInfo() {
+    var w = window.innerWidth, h = window.innerHeight, g = gcd(w, h);
+    var vm = /[?&]videomode=([^&]*)/.exec(location.search);
+    var rows = [
+      ["Video mode", vm ? decodeURIComponent(vm[1]) : "(not passed)"],
+      ["Viewport (CSS px)", w + " × " + h],
+      ["Aspect", (w / g) + ":" + (h / g) + "  (" + (w / h).toFixed(4) + ", " + (w >= h ? "landscape" : "portrait") + ")"],
+      ["devicePixelRatio", String(window.devicePixelRatio)],
+      ["Physical px", Math.round(w * devicePixelRatio) + " × " + Math.round(h * devicePixelRatio)],
+      ["screen", screen.width + " × " + screen.height],
+      ["Node.js", nodeRequire ? "yes" + (typeof process !== "undefined" ? " (" + process.version + ")" : "") : "no"],
+      ["fs module", fs ? "yes" : "no"],
+      ["Network", networkSummary()],
+      ["Ethernet config", ethConfig],
+      ["User agent", navigator.userAgent]
+    ];
+    $("info").innerHTML = rows.map(function (r) {
+      return "<tr><td>" + r[0] + "</td><td>" + escapeHtml(r[1]) + "</td></tr>";
+    }).join("");
+  }
+
+  // The player's stored (persistent) Ethernet settings, which may differ
+  // from the live address DHCP handed out.
+  var ethConfig = "(reading…)";
+  try {
+    var NC = nodeRequire && nodeRequire("@brightsign/networkconfiguration");
+    new NC("eth0").getConfig().then(function (c) {
+      var ips = c.ipAddressList || [];
+      ethConfig = (ips.length ? "static " + ips.map(function (i) {
+        return i.address + " / " + i.netmask + (i.gateway ? " gw " + i.gateway : "");
+      }).join(", ") : "DHCP") + ((c.dnsServerList || []).length ? "  dns " + c.dnsServerList.join(", ") : "");
+      renderInfo();
+    }, function (e) { ethConfig = "error: " + e; renderInfo(); });
+  } catch (e) { ethConfig = "unavailable (" + e.message + ")"; }
+
+  function networkSummary() {
+    if (!nodeRequire) return "(no Node.js)";
+    try {
+      var os = nodeRequire("os"), all = os.networkInterfaces(), out = [];
+      Object.keys(all).forEach(function (name) {
+        var carrier = "?";
+        try { carrier = fs.readFileSync("/sys/class/net/" + name + "/carrier", "utf8").trim(); } catch (e) {}
+        all[name].forEach(function (a) {
+          out.push(name + " (link " + carrier + ") " + a.family + " " + a.address + (a.internal ? " internal" : ""));
+        });
+      });
+      return out.join("\n") + "\nhostname " + os.hostname();
+    } catch (e) { return "error: " + e.message; }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; });
+  }
+
+  // List /storage and one level beneath it, so we learn where the SD card and
+  // a USB drive are mounted and what is on them.
+  function renderStorage() {
+    if (!fs) { $("storage").textContent = "Node fs unavailable; cannot list storage."; return; }
+    var out = [];
+    try {
+      fs.readdirSync("/storage").forEach(function (name) {
+        var dir = "/storage/" + name, entries;
+        try { entries = fs.readdirSync(dir); }
+        catch (e) { out.push(dir + "  (" + e.code + ")"); return; }
+        out.push(dir + "  [" + entries.length + "]  " + entries.slice(0, 12).join("  ") + (entries.length > 12 ? "  …" : ""));
+      });
+    } catch (e) {
+      out.push("/storage: " + e.message);
+    }
+    $("storage").textContent = out.join("\n") || "(empty)";
+  }
+
+  function tick() {
+    var d = new Date();
+    $("clock").textContent = d.toTimeString().slice(0, 8);
+  }
+
+  // Frame pacing, measured from requestAnimationFrame over 2 s windows.
+  // A frame counts as dropped when its interval is over 1.5x the median.
+  // If fps matches the video mode's refresh rate and nothing drops, the
+  // player renders smoothly and any judder is downstream (capture card,
+  // a refresh-rate mismatch, or the display).
+  var stamps = [], windowStart = 0;
+  function frame(t) {
+    if (!windowStart) windowStart = t;
+    stamps.push(t);
+    if (t - windowStart >= 2000) {
+      var d = [];
+      for (var i = 1; i < stamps.length; i++) d.push(stamps[i] - stamps[i - 1]);
+      var sorted = d.slice().sort(function (a, b) { return a - b; });
+      var median = sorted[sorted.length >> 1] || 0, worst = sorted[sorted.length - 1] || 0;
+      var dropped = d.filter(function (x) { return x > median * 1.5; }).length;
+      $("fps").textContent = (d.length / ((t - windowStart) / 1000)).toFixed(1) + " fps  ·  median " +
+        median.toFixed(1) + " ms  ·  worst " + worst.toFixed(1) + " ms  ·  dropped " + dropped;
+      stamps = [t]; windowStart = t;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  renderInfo();
+  setInterval(renderInfo, 3000);       // network rows change as cables come and go
+  renderStorage();
+  tick();
+  window.addEventListener("resize", renderInfo);
+  setInterval(tick, 250);
+  setInterval(renderStorage, 3000);
+})();
+</script>
+</body>
+</html>
