@@ -64,10 +64,12 @@ bursts, occasional small hesitations, and extra pauses after punctuation and at
 paragraph ends.
 
 `speedCurve` maps progress through a page (0 → 1) onto a multiplier over all of
-that, smoothstep-interpolated. The shipped profile types the opening lines at
-normal speed, accelerates hard through the middle of the page, and eases back
-to normal for the last lines — about 20s per page instead of 68s. Set
-`speedCurve.enabled: false` for uniform, lifelike pacing.
+that, smoothstep-interpolated. It is **off** in the shipped `config.js`, so the
+sign types at a uniform, lifelike pace. Switched on, its profile types the
+opening lines at normal speed, accelerates hard through the middle of the page,
+and eases back to normal for the last lines: about 20s per page instead of 68s.
+That exists for demos, so you reach the page transition quickly, and the
+demo's **Demo speed** button turns it on there.
 
 ## Parameters
 
