@@ -172,6 +172,12 @@ body { background: var(--tp-scene-bg, #1b1b1b); }
   animation: tp-tear-shade var(--tp-tear-dur) ease-out forwards;
 }
 
+/* Built paused; typing-page.js starts it once the copies have been drawn. */
+.tp-tear:not(.tp-tear-run),
+.tp-tear:not(.tp-tear-run) * {
+  animation-play-state: paused;
+}
+
 @keyframes tp-tear-curl {
   from { transform: rotateY(0deg); }
   to   { transform: rotateY(var(--tp-curl)); }

@@ -17,8 +17,10 @@ const CONFIG = {
                  the platen, and a fresh one feeds in from below
        "fade"  — page and text fade away together, the next one fades up
        "clear" — the text simply disappears in place, the page never moves
-       "tear"  — the page is torn in two along a jagged line, the halves
-                 curling apart and falling away; a fresh one feeds in
+       "tear"  — experimental: the page is torn in two along a jagged line,
+                 the halves curling apart and falling away. Too heavy for
+                 the BrightSign XT1144, so the tuner doesn't offer it; set it
+                 here by hand to try it on a newer player.
 
      "eject" and "fade" are the two ways a paper-style look can hand over;
      screen-style looks (terminals, editors) generally want "clear".
@@ -331,8 +333,21 @@ const CONFIG = {
     clearPause: 700,          // "clear": blank interval before the next block
 
     tearDuration: 1800,       // "tear": rip, curl and fall away
+                              // (its shape is TEAR, just below)
     tearEasing: "cubic-bezier(.4,.05,.65,1)",
     gapAfterTear: 260         // "tear": empty platen before the next page
+  },
+
+  /* --------------------------------------------------------------------------
+     TEAR — the shape of the "tear" transition.
+     Each half curls by being a chain of hinged strips, and every strip is a
+     full copy of the page, so more strips cost more to draw. A player that
+     struggles can use fewer: 1 tears the page into two flat halves with no
+     curl. Each tear writes its frame rate to the player's log file.
+  -------------------------------------------------------------------------- */
+  tear: {
+    strips: 5,           // per half, 1–8
+    curl: 18             // degrees each strip turns past the one before
   },
 
   /* --------------------------------------------------------------------------
