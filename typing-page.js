@@ -164,6 +164,13 @@ const TypingPage = (function () {
       gapAfterTear: 260
     },
 
+    // The "tear" transition's shape. Each half is a chain of `strips`
+    // hinged strips, each turned `curl` degrees further than the last,
+    // which is what bends it into a curl. Every strip is a full copy of the
+    // page, so fewer strips cost less to draw: 1 tears the page into two
+    // flat halves with no curl at all, for players with little to spare.
+    tear: { strips: 5, curl: 18 },
+
     // A document too long for the page continues on further pages instead
     // of being cut off. Split at a word boundary; a paragraph carried over
     // onto the next page is not indented again.
@@ -725,10 +732,16 @@ const TypingPage = (function () {
        where a hand would hold the page and stays flat; the curl is greatest
        at the rip. Under 90 degrees in total, so no strip shows its back. */
 
-    const TEAR_STRIPS = 5;
-    const TEAR_CURL = 18;           // degrees per strip
+    // Read at every tear, so a tuner can change it on a running page.
+    function tearShape() {
+      const strips = Math.max(1, Math.min(8, Math.round(cfg.tear.strips) || 1));
+      // Kept under 90 degrees in total, so no strip ever shows its back.
+      const curl = strips > 1 ? Math.min(cfg.tear.curl, 85 / (strips - 1)) : 0;
+      return { strips, curl };
+    }
 
     function tearSheet() {
+      const { strips: TEAR_STRIPS, curl: TEAR_CURL } = tearShape();
       const stageBox = mount.getBoundingClientRect();
       const box = sheet.getBoundingClientRect();
       const w = box.width, h = box.height;
@@ -813,8 +826,34 @@ const TypingPage = (function () {
         root.appendChild(half);
       }
 
+      root.dataset.strips = TEAR_STRIPS;
       mount.appendChild(root);
       return root;
+    }
+
+    // Frame rate from now until the returned function is called.
+    function watchFrames() {
+      const start = performance.now();
+      let n = 0, last = start, worst = 0, on = true;
+      const tick = t => {
+        if (!on) return;
+        n++;
+        worst = Math.max(worst, t - last);
+        last = t;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      return () => {
+        on = false;
+        const ms = performance.now() - start;
+        return { fps: n / (ms / 1000), worst: worst };
+      };
+    }
+
+    // To the player's log file when there is one (log.js), else the console.
+    function report(line) {
+      if (typeof TypingPageLog !== "undefined") TypingPageLog.info(line);
+      else console.log("[typing-page] " + line);
     }
 
     async function enter() {
@@ -832,12 +871,30 @@ const TypingPage = (function () {
 
     async function exit() {
       if (MODE === "tear") {
+        // Built paused, and started only once it has been drawn. Building
+        // the copies can take a slow player a good part of a second, and an
+        // animation's clock starts when it is created: started at once, it
+        // would be nearly over by the time the first frame reached the
+        // screen.
+        const t0 = performance.now();
         const torn = tearSheet();
         // Not visibility: typed characters set their own visibility, and
         // would show through.
         snapTo("opacity", "0");
-        try { await wait(TM.tearDuration); }
-        finally { torn.remove(); }
+        try {
+          await nextFrame();
+          await nextFrame();
+          const ready = performance.now() - t0;
+          const frames = watchFrames();
+          torn.classList.add("tp-tear-run");
+          await wait(TM.tearDuration);
+          const f = frames(), n = Number(torn.dataset.strips);
+          report("tear: drawn " + Math.round(ready) + " ms after the page finished; " +
+                 f.fps.toFixed(1) + " fps, worst frame " + Math.round(f.worst) + " ms (" +
+                 n + " strip" + (n === 1 ? "" : "s") + " per half)");
+        } finally {
+          torn.remove();
+        }
         await wait(TM.gapAfterTear);
       } else if (MODE === "eject") {
         await animateTo("transform", OFF_TOP, TM.ejectDuration, TM.ejectEasing);

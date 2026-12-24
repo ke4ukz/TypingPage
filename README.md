@@ -80,7 +80,10 @@ to normal for the last lines — about 20s per page instead of 68s. Set
   (torn in two along a jagged line, one half curling away and the other
   towards you as they fall; a fresh page feeds in). The tear is CSS 3D
   transforms only: each half is a chain of hinged strips, which is what lets
-  it curl rather than tilt flat. The paper look
+  it curl rather than tilt flat. Every strip is a full copy of the page, so
+  `tear.strips` (default 5, down to 1 for flat halves) trades the curl for
+  less work on a modest player. Each tear writes its frame rate to the
+  player's log. The paper look
   can use either `eject` or `fade`; screen looks generally want `clear`.
   Durations for all three live in `timing`.
 - `reload` — how (and whether) an unattended display refreshes itself to pick

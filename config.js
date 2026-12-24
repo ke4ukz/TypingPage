@@ -331,8 +331,21 @@ const CONFIG = {
     clearPause: 700,          // "clear": blank interval before the next block
 
     tearDuration: 1800,       // "tear": rip, curl and fall away
+                              // (its shape is TEAR, just below)
     tearEasing: "cubic-bezier(.4,.05,.65,1)",
     gapAfterTear: 260         // "tear": empty platen before the next page
+  },
+
+  /* --------------------------------------------------------------------------
+     TEAR — the shape of the "tear" transition.
+     Each half curls by being a chain of hinged strips, and every strip is a
+     full copy of the page, so more strips cost more to draw. A player that
+     struggles can use fewer: 1 tears the page into two flat halves with no
+     curl. Each tear writes its frame rate to the player's log file.
+  -------------------------------------------------------------------------- */
+  tear: {
+    strips: 5,           // per half, 1–8
+    curl: 18             // degrees each strip turns past the one before
   },
 
   /* --------------------------------------------------------------------------

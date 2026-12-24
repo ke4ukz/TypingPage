@@ -300,7 +300,7 @@
 
   /* ---------- state ---------- */
 
-  const TUNED = ["transition", "typing", "speedCurve", "timing", "cursor", "text", "scene", "page"];
+  const TUNED = ["transition", "typing", "speedCurve", "timing", "tear", "cursor", "text", "scene", "page"];
   const pick = cfg => { const o = {}; TUNED.forEach(k => { o[k] = merge(cfg[k]); }); return o; };
   const baseState = pick(BASE);
   const baseCurve = curveFromStops(BASE.speedCurve.stops);
@@ -381,7 +381,8 @@
       ["timing.fadeInDuration", "Fade: in", 100, 4000, 50, "ms"],
       ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"],
       ["timing.tearDuration", "Tear: rip and fall", 600, 5000, 50, "ms"],
-      ["timing.gapAfterTear", "Tear: pause after", 0, 3000, 50, "ms"]
+      ["timing.gapAfterTear", "Tear: pause after", 0, 3000, 50, "ms"],
+      ["tear.strips", "Tear: curl strips", 1, 8, 1, "", "Strips per half. Fewer is lighter work for the player; 1 is flat, with no curl."]
     ]},
     { title: "Colors", live: true, rows: [
       ["color.bgInner", "Background, centre", "color"],
@@ -525,6 +526,11 @@
     "timing.tearDuration": {
       short: "Tear: how long the rip, curl and fall take.",
       long: ["Only used with the tear transition. Shorter is a sharp, decisive rip. Longer lets you watch the halves curl apart and drift down."]
+    },
+    "tear.strips": {
+      short: "How many strips each half is made of. Fewer is lighter work for the player.",
+      long: ["Each half curls by being a chain of hinged strips, each bent a little more than the last. More strips give a smoother curl, but every strip is a full copy of the page that the player has to draw.",
+             "5 looks best on a computer. If the tear stutters or barely shows on the player, try 3, or 1 for two flat halves with no curl at all. Each tear writes its frame rate to the player's log file, typingpage.log, so you can compare."]
     },
     "timing.gapAfterTear": {
       short: "Tear: empty pause before the fresh page feeds in.",
