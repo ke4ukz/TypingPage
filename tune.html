@@ -119,6 +119,59 @@
   button.primary { background: #f2f2f4; color: #17171b; font-weight: 600; }
   button.primary:hover { background: #fff; }
 
+  /* ---- (i) buttons, tooltip and the explanation dialog ---- */
+
+  .info {
+    flex: none;
+    width: 17px; height: 17px; padding: 0;
+    margin-left: 6px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.32);
+    background: transparent;
+    color: rgba(255,255,255,.62);
+    font: italic 600 11px/15px Georgia, "Times New Roman", serif;
+    text-align: center;
+    vertical-align: 1px;
+  }
+  .info:hover, .info:focus-visible { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.6); }
+  .row .name { display: inline-flex; align-items: center; }
+
+  #tip {
+    position: fixed; z-index: 40;
+    max-width: 260px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #f2f2f4; color: #17171b;
+    font: 500 12px/1.35 var(--ui-font);
+    box-shadow: 0 6px 22px rgba(0,0,0,.45);
+    pointer-events: none;
+    opacity: 0; transition: opacity .12s;
+  }
+  #tip.on { opacity: 1; }
+
+  #about {
+    width: min(460px, calc(100vw - 40px));
+    padding: 0;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 14px;
+    background: #18181c;
+    color: #e8e8ec;
+    font: 14px/1.5 var(--ui-font);
+    box-shadow: 0 24px 80px rgba(0,0,0,.7);
+  }
+  #about::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(2px); }
+  #about h2 { margin: 0; padding: 18px 20px 4px; font-size: 17px; color: #fff; }
+  #about .body { padding: 4px 20px 6px; }
+  #about .body p { margin: 10px 0; }
+  #about .values {
+    display: flex; gap: 18px; flex-wrap: wrap;
+    margin: 6px 20px 0; padding: 10px 0 2px;
+    border-top: 1px solid rgba(255,255,255,.1);
+    font-size: 12.5px; color: rgba(255,255,255,.55);
+  }
+  #about .values b { color: #fff; font: 600 12.5px var(--ui-mono); }
+  #about .actions { display: flex; justify-content: flex-end; padding: 12px 16px 16px; }
+
   #toast {
     position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%);
     padding: 9px 14px; border-radius: 10px; background: rgba(0,0,0,.85); color: #fff;
@@ -156,6 +209,13 @@
 </aside>
 
 <div id="toast"></div>
+<div id="tip" role="tooltip"></div>
+<dialog id="about">
+  <h2></h2>
+  <div class="body"></div>
+  <div class="values"></div>
+  <div class="actions"><button class="primary" id="aboutClose">Close</button></div>
+</dialog>
 
 <script src="typing-page.js"></script>
 <script src="usb.js"></script>
@@ -325,6 +385,185 @@
     ]}
   ];
 
+  /* ---------- what each control does ----------
+
+     short: the hover tooltip. long: the dialog behind the (i) button, one
+     string per paragraph. */
+
+  const DOCS = {
+    "speedCurve.enabled": {
+      short: "Speed the typing up through the middle of every page.",
+      long: ["When on, each page opens at the normal cadence, accelerates through the middle and eases back to normal for the last lines. A full page then takes about a third of the time.",
+             "Turn it off for even, natural typing from the first character to the last. That reads as a real person typing, but each page takes about three times as long. The three settings below shape the speed-up and only matter while it is on."]
+    },
+    "curve.fast": {
+      short: "How fast the middle of the page goes, as a multiplier on every delay.",
+      long: ["Every keystroke delay is multiplied by this number in the fast part of the page. 1 means no speed-up, 0.5 is twice as fast, and 0.05 is twenty times as fast.",
+             "At very low values the middle of the page appears in a rush rather than being typed. Somewhere around 0.2 to 0.4 still reads as typing, just brisk."]
+    },
+    "curve.hold": {
+      short: "How far into the page the typing stays at normal speed.",
+      long: ["The page types at the normal cadence up to this point, then starts to speed up. It is measured as a share of the page's characters: 8% is roughly the first couple of lines.",
+             "The end of the page mirrors it, so the last stretch of the same length slows back to normal."]
+    },
+    "curve.ramp": {
+      short: "Where the speed-up reaches full speed.",
+      long: ["Between “Normal speed until” and this point the speed changes smoothly. After it, the page runs at the mid-page speed. The end of the page mirrors this, easing back down.",
+             "A ramp close to the starting point gives a sudden change of pace. A longer ramp makes it gradual and less noticeable."]
+    },
+    "speedCurve.scalePunctuation": {
+      short: "Shorten the punctuation and paragraph pauses during the fast part too.",
+      long: ["On: the pauses after commas, full stops and paragraphs shrink along with the keystrokes, so the fast middle doesn't stop at every sentence.",
+             "Off: those pauses stay at full length even while the letters fly, which gives a burst-then-breathe rhythm."]
+    },
+    "typing.baseDelay": {
+      short: "Average time between keystrokes. Lower is faster.",
+      long: ["The basic cadence everything else is built on. 58 ms is about 200 words a minute, a fast typist. 120 ms is about 100 words a minute, and 200 ms is a slow, deliberate typist.",
+             "The words-per-minute figure at the top of the panel shows the actual result, with every pause, burst and speed-up included."]
+    },
+    "typing.jitter": {
+      short: "Random variation on every keystroke.",
+      long: ["Each keystroke's delay is nudged up or down by up to this much at random. At ±45% a 58 ms keystroke falls anywhere from about 32 to 84 ms.",
+             "0 is perfectly even, like a machine. A little unevenness is most of what makes it feel like a person typing."]
+    },
+    "typing.spaceFactor": {
+      short: "Spaces come this much quicker (below 1) or slower (above 1).",
+      long: ["Typists tend to hit the space bar slightly faster than letters. 0.85 makes each space 15% quicker than the keystroke interval. Above 1 adds a small beat between words."]
+    },
+    "typing.burstChance": {
+      short: "Odds, on each keystroke, of breaking into a quick run.",
+      long: ["People type familiar runs of letters faster than the rest. On each keystroke there is this chance that the next few characters come quickly, at the burst speed.",
+             "Higher values give more frequent flurries. 0 turns bursts off."]
+    },
+    "typing.burstLength.0": {
+      short: "The fewest characters in a quick run.",
+      long: ["Each burst lasts a random number of characters between the shortest and longest lengths. Moving one past the other moves the other along with it."]
+    },
+    "typing.burstLength.1": {
+      short: "The most characters in a quick run.",
+      long: ["Each burst lasts a random number of characters between the shortest and longest lengths. Moving one past the other moves the other along with it."]
+    },
+    "typing.burstSpeed": {
+      short: "How fast a quick run goes, as a multiplier on the delay.",
+      long: ["During a burst each delay is multiplied by this. 0.45 types just over twice as fast as normal, and 1 makes bursts no different from the rest."]
+    },
+    "typing.hesitateChance": {
+      short: "Odds, on each keystroke, of a small hesitation.",
+      long: ["Now and then a typist pauses for a moment mid-word. On each keystroke there is this chance that its delay is stretched by the stumble length.",
+             "Set it to 0 for no stumbles. Too high and the typing looks unsure of itself."]
+    },
+    "typing.hesitateRange.0": {
+      short: "The shortest stumble, as a multiple of the normal delay.",
+      long: ["A stumble stretches one keystroke's delay by a random amount between the shortest and longest values. 2× means that keystroke takes twice as long as usual."]
+    },
+    "typing.hesitateRange.1": {
+      short: "The longest stumble, as a multiple of the normal delay.",
+      long: ["A stumble stretches one keystroke's delay by a random amount between the shortest and longest values. 2× means that keystroke takes twice as long as usual."]
+    },
+    "typing.commaPause": {
+      short: "Extra pause after a comma, semicolon or colon.",
+      long: ["Added on top of the normal keystroke delay after , ; and :. It gives clauses a small breath, the way someone pauses to think mid-sentence."]
+    },
+    "typing.sentencePause": {
+      short: "Extra pause after a full stop, question mark or exclamation mark.",
+      long: ["Added on top of the normal keystroke delay after . ! and ?. This is the main thing that gives the typing a reading rhythm, sentence by sentence."]
+    },
+    "typing.paragraphPause": {
+      short: "Extra pause at the end of each paragraph.",
+      long: ["The pause after a paragraph's last character, before the next one starts on a new line. A longer pause gives each paragraph room to be read."]
+    },
+    "transition": {
+      short: "How a finished page gives way to the next.",
+      long: ["Eject: the page rolls up and out as though pulled from a typewriter, and a fresh sheet feeds in from below.",
+             "Fade: the page and its text fade away together, and the next fades up.",
+             "Clear: the text disappears and the page stays put. This suits screen and terminal looks.",
+             "Tear: the page is torn in two along a jagged line, the halves curling apart and falling away, and a fresh sheet feeds in. A different rip every time.",
+             "Changing this restarts the page."]
+    },
+    "timing.holdAfterComplete": {
+      short: "How long a finished page stays up before it goes.",
+      long: ["Once the last character is typed, the page stays still this long before the transition. Give it long enough for someone to read the end of the page."]
+    },
+    "timing.ejectDuration": {
+      short: "Eject: how long the finished page takes to roll out.",
+      long: ["Only used with the eject transition. Longer looks more like someone pulling a sheet slowly from the platen."]
+    },
+    "timing.feedDuration": {
+      short: "How long a fresh page takes to feed in from below.",
+      long: ["Used by both the eject and tear transitions, for the new sheet arriving."]
+    },
+    "timing.fadeOutDuration": {
+      short: "Fade: how long the finished page takes to fade away.",
+      long: ["Only used with the fade transition."]
+    },
+    "timing.fadeInDuration": {
+      short: "Fade: how long the next page takes to fade up.",
+      long: ["Only used with the fade transition."]
+    },
+    "timing.clearPause": {
+      short: "Clear: how long the page stays blank before typing starts again.",
+      long: ["Only used with the clear transition. The empty page sits for this long before the next text begins."]
+    },
+    "timing.tearDuration": {
+      short: "Tear: how long the rip, curl and fall take.",
+      long: ["Only used with the tear transition. Shorter is a sharp, decisive rip. Longer lets you watch the halves curl apart and drift down."]
+    },
+    "timing.gapAfterTear": {
+      short: "Tear: empty pause before the fresh page feeds in.",
+      long: ["Only used with the tear transition. A beat of empty space after the pieces have fallen away."]
+    },
+    "color.bgInner": {
+      short: "The background color at the top centre, behind the page.",
+      long: ["The background is a soft radial glow, brightest at the top centre and darkest at the edges. This is the bright end. Set it the same as the edge color for a flat background."]
+    },
+    "color.bgOuter": {
+      short: "The background color at the edges.",
+      long: ["The dark end of the background glow. Set it the same as the centre color for a flat background."]
+    },
+    "color.pageTop": {
+      short: "The page's color at the top.",
+      long: ["The page shades gently from top to bottom, like paper catching light. Set top and bottom the same for a flat page."]
+    },
+    "color.pageBottom": {
+      short: "The page's color at the bottom.",
+      long: ["The page shades gently from top to bottom, like paper catching light. Set top and bottom the same for a flat page."]
+    },
+    "color.text": {
+      short: "The color of the typed text.",
+      long: ["The cursor follows the text color too. Keep enough contrast with the page to be read from across the room."]
+    },
+    "text.fontSize": {
+      short: "Text size, as a percentage of the page's height.",
+      long: ["Sizes are proportions of the page, not pixels, so the layout looks the same on any screen and in any orientation.",
+             "Bigger text fits less on a page, so long text runs onto more pages. Changing this restarts the page."]
+    },
+    "text.lineHeight": {
+      short: "Space between lines, as a multiple of the text size.",
+      long: ["1 is tightly set and 1.5 is comfortable. Around 1.75 has the airy look of double-spaced typewriter copy. Changing this restarts the page."]
+    },
+    "text.paragraphSpacing": {
+      short: "Space between paragraphs, as a percentage of the page's height.",
+      long: ["If you turn the paragraph indent off, a little more space here keeps the paragraphs reading as separate. Changing this restarts the page."]
+    },
+    "text.paragraphIndentCh": {
+      short: "How far the first line of each paragraph is indented, in character widths.",
+      long: ["3 is a classic typewriter indent. 0 turns it off. A paragraph carried over onto the next page is never indented again, since it isn't a new paragraph. Changing this restarts the page."]
+    },
+    "text.inkJitter.enabled": {
+      short: "Make each typed letter sit slightly unevenly, like a typewriter strike.",
+      long: ["Each letter is nudged a fraction of a pixel and inked slightly darker or lighter, the way typewriter keys strike unevenly. Letters never move after they are typed.",
+             "Turn it off for clean, even text, which suits screen and terminal looks. Changing this restarts the page."]
+    },
+    "cursor.show": {
+      short: "Show a cursor where the next character will appear.",
+      long: ["The cursor stays solid while characters are arriving and starts blinking during pauses. A typewriter has no cursor, so it is usually off for the paper look. Changing this restarts the page."]
+    },
+    "cursor.style": {
+      short: "The cursor's shape: a block, a thin bar, or an underline.",
+      long: ["Only matters when the cursor is shown. A block suits terminals, a bar suits modern editors, and an underline suits old DOS screens. Changing this restarts the page."]
+    }
+  };
+
   // The indent is a CSS length in the config ("3ch"); the slider is in ch.
   const indentCh = s => { const m = /^([\d.]+)ch$/.exec(String(s)); return m ? +m[1] : (+s || 0); };
 
@@ -349,6 +588,51 @@
     return unit ? s + " " + unit : s;
   }
 
+  /* ---------- tooltip and dialog ---------- */
+
+  const tip = document.getElementById("tip");
+  function showTip(anchor, text) {
+    if (!text) return;
+    tip.textContent = text;
+    tip.classList.add("on");
+    // Above the (i), kept on screen: the panel sits against the right edge.
+    const r = anchor.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    const left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2));
+    const top = r.top - t.height - 8 >= 8 ? r.top - t.height - 8 : r.bottom + 8;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+  function hideTip() { tip.classList.remove("on"); }
+
+  const about = document.getElementById("about");
+  function shown(v, unit) {
+    if (typeof v === "boolean") return v ? "On" : "Off";
+    if (typeof v === "number") return format(v, unit);
+    return String(v);
+  }
+  function openAbout(path, label, unit, doc) {
+    about.querySelector("h2").textContent = label;
+    const body = about.querySelector(".body");
+    body.textContent = "";
+    doc.long.forEach(text => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      body.appendChild(p);
+    });
+    about.querySelector(".values").innerHTML =
+      "<span>In config.js: <b></b></span><span>Now: <b></b></span>";
+    const b = about.querySelectorAll(".values b");
+    b[0].textContent = shown(baseValue(path), unit);
+    b[1].textContent = shown(readValue(path), unit);
+    about.showModal();
+  }
+  document.getElementById("aboutClose").onclick = () => about.close();
+  // A click on the backdrop (outside the dialog box) closes it too.
+  about.addEventListener("click", e => {
+    const r = about.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) about.close();
+  });
+
   const inputs = [];   // { path, el, out, row, unit, type }
 
   function build() {
@@ -363,25 +647,38 @@
         row.className = "row";
         const id = "c_" + path.replace(/\W/g, "_");
         let el, out = null, type;
+        const name = '<span class="name">' + label + '<button class="info" type="button" aria-label="About ' +
+                     label + '">i</button></span>';
         if (a === "check") {
           type = "check";
           row.classList.add("check");
-          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + label + '</span><input type="checkbox" id="' + id + '"></label>';
+          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + name + '</span><input type="checkbox" id="' + id + '"></label>';
         } else if (a === "color") {
           type = "color";
           row.classList.add("check");
-          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + label + '</span><input type="color" id="' + id + '"></label>';
+          row.innerHTML = '<label class="top" for="' + id + '"><span style="flex:1">' + name + '</span><input type="color" id="' + id + '"></label>';
         } else if (a === "select") {
           type = "select";
-          row.innerHTML = '<div class="top"><label for="' + id + '">' + label + '</label><select id="' + id + '">' +
+          row.innerHTML = '<div class="top"><label for="' + id + '">' + name + '</label><select id="' + id + '">' +
                           b.map(o => "<option>" + o + "</option>").join("") + "</select></div>";
         } else {
           type = "range";
-          row.innerHTML = '<div class="top"><label for="' + id + '">' + label + '</label><output></output></div>' +
+          row.innerHTML = '<div class="top"><label for="' + id + '">' + name + '</label><output></output></div>' +
                           '<input type="range" id="' + id + '" min="' + a + '" max="' + b + '" step="' + step + '">';
           out = row.querySelector("output");
         }
-        if (help) row.insertAdjacentHTML("beforeend", "<div class=help>" + help + "</div>");
+        const doc = DOCS[path] || { short: help || "", long: [help || ""] };
+        const info = row.querySelector(".info");
+        info.addEventListener("mouseenter", () => showTip(info, doc.short));
+        info.addEventListener("focus", () => showTip(info, doc.short));
+        info.addEventListener("mouseleave", hideTip);
+        info.addEventListener("blur", hideTip);
+        info.addEventListener("click", e => {
+          e.preventDefault();          // inside a <label>: don't toggle the checkbox
+          e.stopPropagation();
+          hideTip();
+          openAbout(path, label, unit, doc);
+        });
         el = row.querySelector("input, select");
         inputs.push({ path, el, out, row, unit, type, live: g.live });
         el.addEventListener("input", () => onInput(inputs.find(i => i.el === el)));
@@ -570,7 +867,7 @@
   document.getElementById("show").onclick = () => hide(false);
   document.getElementById("restart").onclick = restart;
   addEventListener("keydown", e => {
-    if (e.target.closest("textarea, input, select")) return;
+    if (about.open || e.target.closest("textarea, input, select")) return;
     if (e.key === "h" || e.key === "H") hide(!document.body.classList.contains("hidden"));
     if (e.key === "r" || e.key === "R") restart();
   });
