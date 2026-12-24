@@ -211,6 +211,10 @@ const TypingPageUsb = (function () {
   // drive goes away, so plugging the same drive back in is reported again.
   const known = new Map();
 
+  // How long a new drive gets to show its files before "nothing found".
+  // Tests set opts.settleSeconds to 0.
+  const settleMs = opts => (opts.settleSeconds === undefined ? 4 : opts.settleSeconds) * 1000;
+
   function stampOf(file) {
     try { const s = fs.statSync(file); return s.size + "|" + s.mtimeMs; } catch (e) { return null; }
   }
@@ -232,23 +236,29 @@ const TypingPageUsb = (function () {
       catch (e) { continue; }                 // still mounting: next poll
 
       const isNew = !known.has(d);
-      const seen = known.get(d) || {};
+      const seen = known.get(d) || { since: Date.now(), warned: false };
       known.set(d, seen);
 
       const textName = match(names, opts.fileName);
       const cfgName = match(names, opts.configFileName);
 
-      if (isNew) {
-        if (textName || cfgName) {
+      // A freshly mounted drive can list its files incompletely for a
+      // moment, so "nothing here" waits until the drive has been in for
+      // SETTLE_MS, and is taken back if a file turns up after all.
+      if (isNew) say(opts, "usb-drive", "USB drive connected.");
+      if (textName || cfgName) {
+        if (seen.warned) {
+          seen.warned = false;
           say(opts, "usb-drive", "USB drive connected.");
-        } else {
-          const files = visible(names);
-          say(opts, "usb-drive", "USB drive connected, but it has no " + opts.fileName + " or " +
-              opts.configFileName + " in its top folder.\n" +
-              (files.length ? "Found: " + files.slice(0, 8).join(", ") + (files.length > 8 ? ", …" : "")
-                            : "The drive is empty."),
-              "warn", Math.max(opts.noticeSeconds, 15));
         }
+      } else if (!seen.warned && Date.now() - seen.since >= settleMs(opts)) {
+        seen.warned = true;
+        const files = visible(names);
+        say(opts, "usb-drive", "USB drive connected, but it has no " + opts.fileName + " or " +
+            opts.configFileName + " in its top folder.\n" +
+            (files.length ? "Found: " + files.slice(0, 8).join(", ") + (files.length > 8 ? ", …" : "")
+                          : "The drive is empty."),
+            "warn", Math.max(opts.noticeSeconds, 15));
       }
 
       // Settings first, so new text lands on the new layout.
