@@ -17,8 +17,10 @@ const CONFIG = {
                  the platen, and a fresh one feeds in from below
        "fade"  — page and text fade away together, the next one fades up
        "clear" — the text simply disappears in place, the page never moves
-       "tear"  — the page is torn in two along a jagged line, the halves
-                 curling apart and falling away; a fresh one feeds in
+       "tear"  — experimental: the page is torn in two along a jagged line,
+                 the halves curling apart and falling away. Too heavy for
+                 the BrightSign XT1144, so the tuner doesn't offer it; set it
+                 here by hand to try it on a newer player.
 
      "eject" and "fade" are the two ways a paper-style look can hand over;
      screen-style looks (terminals, editors) generally want "clear".

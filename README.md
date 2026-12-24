@@ -76,9 +76,12 @@ to normal for the last lines — about 20s per page instead of 68s. Set
 - `transition` — how a finished page hands over to the next: `"eject"` (rolls
   up and out as though pulled from the platen, a fresh one feeds in from
   below), `"fade"` (page and text fade away together, the next fades up),
-  `"clear"` (text disappears in place, the page never moves), or `"tear"`
-  (torn in two along a jagged line, one half curling away and the other
-  towards you as they fall; a fresh page feeds in). The tear is CSS 3D
+  `"clear"` (text disappears in place, the page never moves), or the
+  experimental `"tear"` (torn in two along a jagged line, one half curling
+  away and the other towards you as they fall; a fresh page feeds in).
+  **Tear is too heavy for the BrightSign XT1144**: there it stalls and barely
+  shows. So the tuner doesn't offer it. Set it by hand in a config file to try
+  it on a newer player. The tear is CSS 3D
   transforms only: each half is a chain of hinged strips, which is what lets
   it curl rather than tilt flat. Every strip is a full copy of the page, so
   `tear.strips` (default 5, down to 1 for flat halves) trades the curl for

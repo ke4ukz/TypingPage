@@ -300,7 +300,14 @@
 
   /* ---------- state ---------- */
 
-  const TUNED = ["transition", "typing", "speedCurve", "timing", "tear", "cursor", "text", "scene", "page"];
+  const TUNED = ["transition", "typing", "speedCurve", "timing", "cursor", "text", "scene", "page"];
+
+  // The transitions offered. "tear" is left out on purpose: it is too heavy
+  // for the BrightSign XT1144, so it's set by hand in a config file when
+  // someone wants to try it on a newer player. If config.js already uses a
+  // transition not listed, it's offered too, so the control can show it.
+  const TRANSITIONS = ["eject", "fade", "clear"];
+  if (TRANSITIONS.indexOf(BASE.transition) < 0) TRANSITIONS.push(BASE.transition);
   const pick = cfg => { const o = {}; TUNED.forEach(k => { o[k] = merge(cfg[k]); }); return o; };
   const baseState = pick(BASE);
   const baseCurve = curveFromStops(BASE.speedCurve.stops);
@@ -324,6 +331,8 @@
                                             : typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) colors[k] = c;
         }
         customText = saved.text || null;
+        // Saved by an older tuner that offered more, such as "tear".
+        if (TRANSITIONS.indexOf(state.transition) < 0) state.transition = baseState.transition;
       }
     } catch (e) { /* first visit, or storage blocked */ }
   }
@@ -373,16 +382,13 @@
       ["typing.paragraphPause", "End of paragraph", 0, 4000, 10, "ms"]
     ]},
     { title: "Between pages", live: true, rows: [
-      ["transition", "Transition", "select", ["eject", "fade", "clear", "tear"], null, null, "How a finished page gives way to the next."],
+      ["transition", "Transition", "select", TRANSITIONS, null, null, "How a finished page gives way to the next."],
       ["timing.holdAfterComplete", "Hold finished page", 0, 15000, 100, "ms"],
       ["timing.ejectDuration", "Eject: roll out", 200, 4000, 50, "ms"],
       ["timing.feedDuration", "Eject: feed in", 200, 4000, 50, "ms"],
       ["timing.fadeOutDuration", "Fade: out", 100, 4000, 50, "ms"],
       ["timing.fadeInDuration", "Fade: in", 100, 4000, 50, "ms"],
-      ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"],
-      ["timing.tearDuration", "Tear: rip and fall", 600, 5000, 50, "ms"],
-      ["timing.gapAfterTear", "Tear: pause after", 0, 3000, 50, "ms"],
-      ["tear.strips", "Tear: curl strips", 1, 8, 1, "", "Strips per half. Fewer is lighter work for the player; 1 is flat, with no curl."]
+      ["timing.clearPause", "Clear: blank pause", 0, 4000, 50, "ms"]
     ]},
     { title: "Colors", live: true, rows: [
       ["color.bgInner", "Background, centre", "color"],
@@ -496,7 +502,6 @@
       long: ["Eject: the page rolls up and out as though pulled from a typewriter, and a fresh sheet feeds in from below.",
              "Fade: the page and its text fade away together, and the next fades up.",
              "Clear: the text disappears and the page stays put. This suits screen and terminal looks.",
-             "Tear: the page is torn in two along a jagged line, the halves curling apart and falling away, and a fresh sheet feeds in. A different rip every time.",
              "Changing this restarts the page."]
     },
     "timing.holdAfterComplete": {
@@ -509,7 +514,7 @@
     },
     "timing.feedDuration": {
       short: "How long a fresh page takes to feed in from below.",
-      long: ["Used by both the eject and tear transitions, for the new sheet arriving."]
+      long: ["Used by the eject transition, for the new sheet arriving."]
     },
     "timing.fadeOutDuration": {
       short: "Fade: how long the finished page takes to fade away.",
@@ -522,19 +527,6 @@
     "timing.clearPause": {
       short: "Clear: how long the page stays blank before typing starts again.",
       long: ["Only used with the clear transition. The empty page sits for this long before the next text begins."]
-    },
-    "timing.tearDuration": {
-      short: "Tear: how long the rip, curl and fall take.",
-      long: ["Only used with the tear transition. Shorter is a sharp, decisive rip. Longer lets you watch the halves curl apart and drift down."]
-    },
-    "tear.strips": {
-      short: "How many strips each half is made of. Fewer is lighter work for the player.",
-      long: ["Each half curls by being a chain of hinged strips, each bent a little more than the last. More strips give a smoother curl, but every strip is a full copy of the page that the player has to draw.",
-             "5 looks best on a computer. If the tear stutters or barely shows on the player, try 3, or 1 for two flat halves with no curl at all. Each tear writes its frame rate to the player's log file, typingpage.log, so you can compare."]
-    },
-    "timing.gapAfterTear": {
-      short: "Tear: empty pause before the fresh page feeds in.",
-      long: ["Only used with the tear transition. A beat of empty space after the pieces have fallen away."]
     },
     "color.bgInner": {
       short: "The background color at the top centre, behind the page.",
